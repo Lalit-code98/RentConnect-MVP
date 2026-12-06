@@ -1,0 +1,446 @@
+.dashboard-page {
+  padding-top: 2rem;
+  padding-bottom: 4.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.75rem;
+}
+
+.dashboard-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.dashboard-title {
+  font-size: 1.85rem;
+  font-weight: 800;
+  color: var(--secondary-color);
+  letter-spacing: -0.02em;
+}
+
+.dashboard-subtitle {
+  font-size: 0.95rem;
+  color: var(--text-secondary);
+  margin-top: 0.25rem;
+}
+
+.dashboard-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.btn-primary-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.72rem 1.25rem;
+  background-color: var(--primary-color);
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 0.92rem;
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-xs);
+  transition: background-color 0.15s ease;
+}
+
+.btn-primary-add:hover {
+  background-color: var(--primary-hover);
+}
+
+.btn-secondary-link {
+  padding: 0.68rem 1rem;
+  border: 1px solid var(--border-color);
+  background-color: var(--bg-surface);
+  color: var(--secondary-color);
+  font-weight: 600;
+  font-size: 0.88rem;
+  border-radius: var(--radius-md);
+}
+
+.btn-secondary-link:hover {
+  background-color: var(--bg-subtle);
+}
+
+/* Metrics Cards */
+.dashboard-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1rem;
+}
+
+.stat-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  padding: 1.25rem 1.35rem;
+  box-shadow: var(--shadow-xs);
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.stat-label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.stat-value {
+  font-size: 1.85rem;
+  font-weight: 800;
+  color: var(--secondary-color);
+}
+
+.stat-value.available {
+  color: var(--success-accent);
+}
+
+.stat-value.unavailable {
+  color: var(--warning-accent);
+}
+
+.stat-value.pending {
+  color: var(--primary-text);
+}
+
+/* Tabs */
+.dashboard-tabs {
+  display: flex;
+  gap: 0.65rem;
+  border-bottom: 1px solid var(--border-color);
+  padding-bottom: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.dash-tab-btn {
+  padding: 0.55rem 1.15rem;
+  border-radius: var(--radius-md);
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+}
+
+.dash-tab-btn.active {
+  background-color: var(--primary-color);
+  color: #ffffff;
+  border-color: var(--primary-color);
+}
+
+/* Legacy Info Banner */
+.legacy-info-banner {
+  background-color: var(--bg-soft);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 0.85rem 1.1rem;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+}
+
+/* Owner Property List */
+.owner-listings-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 1.25rem;
+}
+
+.owner-property-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-xl);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  box-shadow: var(--shadow-sm);
+}
+
+.owner-card-top {
+  display: flex;
+  gap: 1rem;
+  padding: 1.15rem;
+}
+
+.owner-card-thumb {
+  width: 112px;
+  height: 92px;
+  border-radius: var(--radius-md);
+  object-fit: cover;
+  background-color: var(--bg-subtle);
+  flex-shrink: 0;
+}
+
+.owner-card-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.owner-card-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.status-pill {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.18rem 0.55rem;
+  border-radius: 9999px;
+  text-transform: uppercase;
+}
+
+.status-available {
+  background-color: var(--tint-success-bg);
+  color: var(--tint-success-text);
+  border: 1px solid var(--tint-success-border);
+}
+
+.status-unavailable {
+  background-color: var(--tint-warning-bg);
+  color: var(--tint-warning-text);
+  border: 1px solid var(--tint-warning-border);
+}
+
+.status-pending {
+  background-color: var(--tint-info-bg);
+  color: var(--tint-info-text);
+  border: 1px solid var(--tint-info-border);
+}
+
+.status-accepted {
+  background-color: var(--tint-success-bg);
+  color: var(--tint-success-text);
+  border: 1px solid var(--tint-success-border);
+}
+
+.status-declined,
+.status-cancelled {
+  background-color: var(--tint-danger-bg);
+  color: var(--tint-danger-text-strong);
+  border: 1px solid var(--tint-danger-border);
+}
+
+.status-completed {
+  background-color: var(--pill-muted-bg);
+  color: var(--pill-muted-text);
+  border: 1px solid var(--pill-muted-border);
+}
+
+.owner-card-title {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--secondary-color);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.owner-card-meta {
+  font-size: 0.84rem;
+  color: var(--text-secondary);
+}
+
+.owner-card-price {
+  font-size: 1rem;
+  font-weight: 800;
+  color: var(--primary-text);
+}
+
+.owner-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0.85rem 1.15rem;
+  background-color: var(--bg-soft);
+  border-top: 1px solid var(--border-color);
+}
+
+.card-action-btn {
+  padding: 0.45rem 0.85rem;
+  border-radius: var(--radius-sm);
+  font-size: 0.82rem;
+  font-weight: 600;
+  border: 1px solid var(--border-color);
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+}
+
+.card-action-btn:hover:not(:disabled) {
+  background-color: var(--bg-subtle);
+}
+
+.card-action-btn.edit-btn {
+  color: var(--tint-info-text);
+  border-color: var(--tint-info-border);
+  background-color: var(--tint-info-bg);
+}
+
+.card-action-btn.delete-btn {
+  color: var(--tint-danger-text);
+  border-color: var(--tint-danger-border);
+  background-color: var(--tint-danger-bg);
+  margin-left: auto;
+}
+
+/* Visit Requests List */
+.visits-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.visit-request-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  padding: 1.25rem;
+  box-shadow: var(--shadow-xs);
+  display: flex;
+  justify-content: space-between;
+  gap: 1.25rem;
+  flex-wrap: wrap;
+}
+
+.visit-req-main {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  flex: 1;
+  min-width: 240px;
+}
+
+.visit-req-header {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+
+.visit-req-title {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--secondary-color);
+}
+
+.visit-req-details {
+  font-size: 0.88rem;
+  color: var(--text-secondary);
+}
+
+.visit-req-message {
+  font-size: 0.86rem;
+  background-color: var(--bg-subtle);
+  padding: 0.55rem 0.8rem;
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+}
+
+.visit-req-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.btn-accept {
+  padding: 0.5rem 0.9rem;
+  border-radius: var(--radius-sm);
+  background-color: var(--success-btn);
+  color: #ffffff;
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.btn-decline {
+  padding: 0.5rem 0.9rem;
+  border-radius: var(--radius-sm);
+  background-color: var(--tint-danger-bg);
+  color: var(--tint-danger-text);
+  border: 1px solid var(--tint-danger-border);
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.btn-complete {
+  padding: 0.5rem 0.9rem;
+  border-radius: var(--radius-sm);
+  background-color: var(--primary-color);
+  color: #ffffff;
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+/* Delete Confirmation Modal */
+.confirm-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background-color: var(--backdrop-bg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  padding: 1rem;
+}
+
+.confirm-modal-box {
+  background-color: var(--bg-elevated);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-xl);
+  padding: 1.75rem;
+  max-width: 420px;
+  width: 100%;
+  box-shadow: var(--shadow-modal);
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.confirm-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.75rem;
+}
+
+.dashboard-empty {
+  background-color: var(--bg-surface);
+  border: 1px dashed var(--border-color);
+  border-radius: var(--radius-xl);
+  padding: 3rem 1.5rem;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+@media (max-width: 900px) {
+  .dashboard-stats-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .owner-listings-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 520px) {
+  .dashboard-stats-grid {
+    grid-template-columns: 1fr;
+  }
+  .owner-card-top {
+    flex-direction: column;
+  }
+  .owner-card-thumb {
+    width: 100%;
+    height: 160px;
+  }
+}

@@ -32,12 +32,12 @@
   width: 32px;
   height: 32px;
   border-radius: var(--radius-sm);
-  background: #eff6ff;
-  color: var(--primary-color);
+  background: var(--tint-info-bg);
+  color: var(--primary-text);
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid #dbeafe;
+  border: 1px solid var(--tint-info-border-subtle);
 }
 
 .brand-name {
@@ -47,7 +47,7 @@
 }
 
 .brand-accent {
-  color: var(--primary-color);
+  color: var(--primary-text);
 }
 
 .footer-description {
@@ -84,7 +84,7 @@
 }
 
 .links-list a:hover {
-  color: var(--primary-color);
+  color: var(--primary-text);
 }
 
 .footer-bottom {

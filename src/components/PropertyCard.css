@@ -15,7 +15,7 @@
 .property-card:hover {
   transform: translateY(-4px);
   box-shadow: var(--shadow-hover);
-  border-color: #cbd5e1;
+  border-color: var(--border-strong);
 }
 
 /* 1. Consistent Image Box */
@@ -38,29 +38,101 @@
   transform: scale(1.04);
 }
 
-/* 5. Category Tag */
-.category-tag {
+/* 5. Top Overlay Tags (Category + Transaction Type) */
+.card-top-badges {
   position: absolute;
   top: 12px;
   left: 12px;
-  font-size: 0.75rem;
+  right: 52px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.category-tag {
+  font-size: 0.72rem;
   font-weight: 700;
-  padding: 0.3rem 0.7rem;
+  padding: 0.28rem 0.65rem;
   border-radius: 9999px;
   box-shadow: var(--shadow-xs);
   backdrop-filter: blur(8px);
 }
 
+.tx-tag {
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 0.28rem 0.65rem;
+  border-radius: 9999px;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  box-shadow: var(--shadow-xs);
+}
+
+.tx-rent {
+  background-color: rgba(37, 99, 235, 0.92);
+  color: #ffffff;
+}
+
+.tx-sale {
+  background-color: rgba(124, 58, 237, 0.92);
+  color: #ffffff;
+}
+
+.favorite-heart-btn {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background-color: var(--fav-overlay-bg);
+  color: var(--fav-overlay-text);
+  font-size: 1.15rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+}
+
+.favorite-heart-btn:hover {
+  transform: scale(1.08);
+  color: var(--tint-rose-text);
+  background-color: var(--bg-surface);
+}
+
+.favorite-heart-btn.is-favorited {
+  color: var(--tint-rose-text);
+  background-color: var(--tint-rose-bg);
+}
+
+.availability-overlay-badge {
+  position: absolute;
+  bottom: 12px;
+  left: 12px;
+  background-color: rgba(220, 38, 38, 0.92);
+  color: #ffffff;
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.28rem 0.65rem;
+  border-radius: var(--radius-sm);
+  text-transform: uppercase;
+}
+
+.card-unavailable .property-image {
+  filter: grayscale(35%);
+}
+
 .tag-commercial {
-  background-color: rgba(239, 246, 255, 0.95);
-  color: #1d4ed8;
-  border: 1px solid #bfdbfe;
+  background-color: var(--glass-shop-bg);
+  color: var(--tint-info-text);
+  border: 1px solid var(--tint-info-border);
 }
 
 .tag-residential {
-  background-color: rgba(236, 253, 245, 0.95);
-  color: #047857;
-  border: 1px solid #a7f3d0;
+  background-color: var(--glass-room-bg);
+  color: var(--tint-success-text);
+  border: 1px solid var(--tint-success-border);
 }
 
 /* 3. Monthly Rent Badge */
@@ -68,7 +140,7 @@
   position: absolute;
   bottom: 12px;
   right: 12px;
-  background-color: rgba(15, 23, 42, 0.88);
+  background-color: var(--dark-scrim);
   color: #ffffff;
   padding: 0.35rem 0.8rem;
   border-radius: var(--radius-sm);
@@ -109,7 +181,7 @@
 }
 
 .property-title a:hover {
-  color: var(--primary-color);
+  color: var(--primary-text);
 }
 
 /* 4. Location */
@@ -123,13 +195,13 @@
 }
 
 .property-location svg {
-  color: var(--primary-color);
+  color: var(--primary-text);
   flex-shrink: 0;
 }
 
 /* Category-Specific Specifications Box */
 .property-specs-container {
-  background-color: #f8fafc;
+  background-color: var(--bg-soft);
   border: 1px solid var(--border-color);
   border-radius: var(--radius-md);
   padding: 0.65rem 0.85rem;
@@ -160,7 +232,7 @@
 }
 
 .highlight-spec {
-  color: var(--primary-color);
+  color: var(--primary-text);
 }
 
 .spec-sub {
@@ -179,13 +251,13 @@
 }
 
 .spec-facilities-text {
-  color: #047857;
+  color: var(--tint-success-text);
   font-weight: 600;
   font-size: 0.8rem;
-  background-color: #ecfdf5;
+  background-color: var(--tint-success-bg);
   padding: 0.15rem 0.5rem;
   border-radius: var(--radius-sm);
-  border: 1px solid #d1fae5;
+  border: 1px solid var(--tint-success-border);
   display: -webkit-box;
   -webkit-line-clamp: 1;
   -webkit-box-orient: vertical;
@@ -228,17 +300,27 @@
 
 .owner-call-link {
   margin-left: auto;
-  color: var(--primary-color);
+  color: var(--primary-text);
   font-weight: 600;
   text-decoration: none;
   font-size: 0.775rem;
-  background: #eff6ff;
+  background: var(--tint-info-bg);
   padding: 0.15rem 0.45rem;
   border-radius: var(--radius-sm);
 }
 
 .owner-call-link:hover {
-  background: #dbeafe;
+  background: var(--tint-info-bg-hover);
+}
+
+.owner-private-badge {
+  margin-left: auto;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  background-color: var(--bg-subtle);
+  padding: 0.15rem 0.45rem;
+  border-radius: var(--radius-sm);
 }
 
 /* Card Action Buttons */
@@ -287,5 +369,5 @@
 }
 
 .quick-contact-btn:hover {
-  background-color: #e2e8f0;
+  background-color: var(--border-color);
 }

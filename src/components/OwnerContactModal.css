@@ -1,7 +1,7 @@
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background-color: rgba(15, 23, 42, 0.6);
+  background-color: var(--backdrop-bg);
   backdrop-filter: blur(4px);
   display: flex;
   align-items: center;
@@ -11,12 +11,13 @@
 }
 
 .modal-dialog {
-  background-color: var(--bg-surface);
+  background-color: var(--bg-elevated);
+  border: 1px solid var(--border-color);
   border-radius: var(--radius-xl);
   max-width: 480px;
   width: 100%;
   padding: 2rem;
-  box-shadow: var(--shadow-lg);
+  box-shadow: var(--shadow-modal);
   display: flex;
   flex-direction: column;
   gap: 1.25rem;
@@ -105,7 +106,7 @@
 .price-value {
   font-size: 1.35rem;
   font-weight: 700;
-  color: var(--primary-color);
+  color: var(--primary-text);
 }
 
 .price-value small {
@@ -118,7 +119,7 @@
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
-  background-color: #f8fafc;
+  background-color: var(--bg-soft);
   border: 1px solid var(--border-color);
   border-radius: var(--radius-md);
   padding: 0.75rem 1rem;
@@ -143,14 +144,14 @@
   width: 44px;
   height: 44px;
   border-radius: 50%;
-  background: #eff6ff;
-  color: var(--primary-color);
+  background: var(--tint-info-bg);
+  color: var(--primary-text);
   font-size: 1.25rem;
   font-weight: 700;
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid #bfdbfe;
+  border: 1px solid var(--tint-info-border);
 }
 
 .owner-role {
@@ -201,5 +202,5 @@
 }
 
 .email-btn:hover {
-  background-color: #e2e8f0;
+  background-color: var(--border-color);
 }

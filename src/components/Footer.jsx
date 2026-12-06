@@ -1,5 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
+import { ALL_CATEGORIES } from '../constants/propertyConstants';
 import './Footer.css';
 
 function Footer() {
@@ -18,23 +19,30 @@ function Footer() {
               <span className="brand-name">Rent<span className="brand-accent">Connect</span></span>
             </div>
             <p className="footer-description">
-              A rental property platform connecting property owners directly with individuals searching for commercial shops and residential rooms/PGs.
+              A direct property marketplace connecting owners, renters, and buyers for shops, rooms, PGs, flats, and independent houses.
             </p>
           </div>
 
           <div className="footer-links-group">
-            <span className="links-header">Navigation</span>
+            <span className="links-header">Marketplace</span>
             <ul className="links-list">
               <li><Link to="/">Home</Link></li>
-              <li><Link to="/properties">Find Property</Link></li>
+              <li><Link to="/properties?type=rent">Rent Property</Link></li>
+              <li><Link to="/properties?type=sale">Buy Property</Link></li>
+              <li><Link to="/dashboard">Owner Dashboard</Link></li>
             </ul>
           </div>
 
           <div className="footer-links-group">
             <span className="links-header">Categories</span>
             <ul className="links-list">
-              <li><Link to="/properties?category=Commercial+Shop">Commercial Shops</Link></li>
-              <li><Link to="/properties?category=Residential+Room+%2F+PG">Rooms / PGs</Link></li>
+              {ALL_CATEGORIES.map((category) => (
+                <li key={category}>
+                  <Link to={`/properties?category=${encodeURIComponent(category)}`}>
+                    {category}
+                  </Link>
+                </li>
+              ))}
             </ul>
           </div>
         </div>

@@ -1,154 +1,250 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { Link, useLocation } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
+import {
+  TRANSACTION_TYPES,
+  formatListingPrice,
+} from '../constants/propertyConstants';
+import {
+  VISIT_TIME_SLOTS,
+  createVisitRequest,
+  saveVisitDraft,
+  loadVisitDraft,
+  getLocalDateString,
+  computeVisitDate,
+  isVisitSlotInPast,
+  isValidPhoneNumber,
+} from '../services/visitService';
 import './BookVisitModal.css';
 
-function BookVisitModal({ property, isOpen, onClose }) {
-  if (!isOpen || !property) return null;
+function BookVisitModalContent({ property, onClose, user, profile, isAuthenticated }) {
+  const routerLocation = useLocation();
 
-  const {
-    id: propertyId,
-    title,
-    location,
-    rent,
-    ownerName,
-    owner,
-    category
-  } = property;
+  // Initialize fields from any offline draft or loaded profile (unmounts cleanly when closed/switched)
+  const [initialDraft] = useState(() => loadVisitDraft(property.id));
+  const [fullName, setFullName] = useState(
+    () => initialDraft?.fullName || profile?.fullName || user?.displayName || ''
+  );
+  const [phoneNumber, setPhoneNumber] = useState(
+    () => initialDraft?.phoneNumber || profile?.phoneNumber || ''
+  );
+  const [visitDate, setVisitDate] = useState(() => initialDraft?.visitDate || '');
+  const [visitTime, setVisitTime] = useState(() => initialDraft?.visitTime || '');
+  const [message, setMessage] = useState(() => initialDraft?.message || '');
 
-  const displayName = ownerName || (owner && owner.name) || 'Property Owner';
-
-  // Form input states
-  const [fullName, setFullName] = useState('');
-  const [phoneNumber, setPhoneNumber] = useState('');
-  const [visitDate, setVisitDate] = useState('');
-  const [visitTime, setVisitTime] = useState('');
-  const [message, setMessage] = useState('');
-
-  // Validation & Submission states
   const [errors, setErrors] = useState({});
+  const [submitError, setSubmitError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [submittedData, setSubmittedData] = useState(null);
 
-  // Compute today's date in YYYY-MM-DD for min date attribute
-  const todayStr = new Date().toISOString().split('T')[0];
+  // Persist offline draft as user types (strictly draft recovery, never fake submission)
+  useEffect(() => {
+    if (!property?.id || isSubmitted) return;
+    if (fullName || phoneNumber || visitDate || visitTime || message) {
+      saveVisitDraft(property.id, {
+        fullName,
+        phoneNumber,
+        visitDate,
+        visitTime,
+        message,
+      });
+    }
+  }, [property?.id, isSubmitted, fullName, phoneNumber, visitDate, visitTime, message]);
 
-  // Validate form fields
+  const {
+    title,
+    location,
+    price,
+    rent,
+    transactionType = TRANSACTION_TYPES.RENT,
+    rentPeriod = 'month',
+    publicOwnerName,
+    ownerName,
+    owner,
+    isLegacy,
+  } = property;
+
+  const numericPrice = price ?? rent ?? 0;
+  const isSale = transactionType === TRANSACTION_TYPES.SALE;
+  const displayName = publicOwnerName || ownerName || (owner && owner.name) || 'Property Owner';
+  const todayStr = getLocalDateString();
+  const isOwnListing = Boolean(user?.uid && property?.ownerId && property.ownerId === user.uid);
+
   const validateForm = () => {
     const newErrors = {};
 
-    // 1. Full Name validation
     if (!fullName.trim()) {
       newErrors.fullName = 'Full Name is required.';
     } else if (fullName.trim().length < 2) {
       newErrors.fullName = 'Name must be at least 2 characters long.';
     }
 
-    // 2. Phone Number validation (at least 10 digits)
-    const digitsOnly = phoneNumber.replace(/[^0-9]/g, '');
     if (!phoneNumber.trim()) {
       newErrors.phoneNumber = 'Phone Number is required.';
-    } else if (digitsOnly.length < 10) {
+    } else if (!isValidPhoneNumber(phoneNumber)) {
       newErrors.phoneNumber = 'Please enter a valid phone number (at least 10 digits).';
     }
 
-    // 3. Visit Date validation (must not be empty, must not be in past)
     if (!visitDate) {
       newErrors.visitDate = 'Preferred Visit Date is required.';
     } else if (visitDate < todayStr) {
       newErrors.visitDate = 'Visit date cannot be in the past.';
     }
 
-    // 4. Visit Time validation
     if (!visitTime) {
       newErrors.visitTime = 'Preferred Visit Time is required.';
+    } else if (visitDate && visitDate >= todayStr) {
+      const visitObj = computeVisitDate(visitDate, visitTime);
+      if (!visitObj) {
+        newErrors.visitTime = 'Please select a valid visit time slot.';
+      } else if (visitObj.getTime() < Date.now()) {
+        newErrors.visitTime =
+          'Selected visit time has already passed. Please choose a future time slot or date.';
+      }
     }
 
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
 
-  // Handle Form Submission
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    setSubmitError('');
+
+    if (!isAuthenticated || !user?.uid) {
+      setSubmitError('Please log in to submit your visit request.');
+      return;
+    }
 
     if (!validateForm()) {
       return;
     }
 
-    // Construct visit request record
-    const visitRequest = {
-      id: 'vr_' + Date.now(),
-      propertyId,
-      propertyTitle: title,
-      propertyLocation: location,
-      propertyRent: rent,
-      propertyCategory: category,
-      ownerName: displayName,
-      fullName: fullName.trim(),
-      phoneNumber: phoneNumber.trim(),
-      visitDate,
-      visitTime,
-      message: message.trim(),
-      submittedAt: new Date().toISOString()
-    };
-
-    // Save to localStorage
+    setSubmitting(true);
     try {
-      const STORAGE_KEY = 'rentconnect_visit_requests';
-      const existing = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
-      existing.push(visitRequest);
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(existing));
-    } catch (err) {
-      console.warn('Could not persist visit request to localStorage:', err);
-    }
+      // Strictly wait for Firestore confirmation before showing success screen
+      const savedRecord = await createVisitRequest({
+        property,
+        requesterUid: user.uid,
+        requesterName: fullName,
+        requesterPhone: phoneNumber,
+        visitDate,
+        visitTime,
+        message,
+      });
 
-    setSubmittedData(visitRequest);
-    setIsSubmitted(true);
+      setSubmittedData(savedRecord);
+      setIsSubmitted(true);
+    } catch (err) {
+      setSubmitError(
+        err.message ||
+          'Unable to save your visit request to Firestore. Your draft has been kept locally—please try again.'
+      );
+    } finally {
+      setSubmitting(false);
+    }
   };
 
-  // Reset and close
   const handleClose = () => {
     setIsSubmitted(false);
     setSubmittedData(null);
-    setFullName('');
-    setPhoneNumber('');
+    setSubmitError('');
+    setErrors({});
     setVisitDate('');
     setVisitTime('');
     setMessage('');
-    setErrors({});
     onClose();
   };
 
   return (
     <div className="booking-modal-backdrop" onClick={handleClose}>
-      <div 
-        className="booking-modal-card" 
-        onClick={(e) => e.stopPropagation()} 
-        role="dialog" 
+      <div
+        className="booking-modal-card"
+        onClick={(e) => e.stopPropagation()}
+        role="dialog"
         aria-modal="true"
         aria-labelledby="booking-modal-title"
       >
-        {/* Modal Close Button */}
-        <button 
-          type="button" 
-          className="modal-close-btn" 
+        <button
+          type="button"
+          className="modal-close-btn"
           onClick={handleClose}
           aria-label="Close booking modal"
         >
           &times;
         </button>
 
-        {!isSubmitted ? (
+        {!isAuthenticated ? (
+          <div className="confirmation-screen" style={{ paddingTop: '0.5rem' }}>
+            <span className="booking-badge">🔒 Account Required</span>
+            <h2 id="booking-modal-title" className="booking-modal-title">
+              Sign in to Book a Visit
+            </h2>
+            <p className="booking-modal-subtitle">
+              Log in or create a free RentConnect account to submit visit requests and track owner responses in real time.
+            </p>
+
+            <div className="property-summary-banner" style={{ width: '100%', textAlign: 'left' }}>
+              <div className="summary-col">
+                <span className="summary-label">Property:</span>
+                <strong className="summary-value">{title}</strong>
+              </div>
+              <div className="summary-col">
+                <span className="summary-label">{isSale ? 'Price:' : 'Monthly Rent:'}</span>
+                <span className="summary-price">
+                  {formatListingPrice(numericPrice, transactionType, rentPeriod)}
+                </span>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', gap: '0.75rem', width: '100%', flexWrap: 'wrap' }}>
+              <Link
+                to="/login"
+                state={{ from: routerLocation }}
+                className="submit-booking-btn"
+                style={{ flex: 1, textAlign: 'center', textDecoration: 'none' }}
+              >
+                Log In
+              </Link>
+              <Link
+                to="/signup"
+                state={{ from: routerLocation }}
+                className="return-details-btn"
+                style={{ flex: 1, textAlign: 'center', textDecoration: 'none' }}
+              >
+                Create Account
+              </Link>
+            </div>
+          </div>
+        ) : isOwnListing ? (
+          <div className="confirmation-screen" style={{ paddingTop: '0.5rem' }} id="own-listing-booking-guard">
+            <span className="booking-badge">🏠 Your Property</span>
+            <h2 id="booking-modal-title" className="booking-modal-title">
+              This is your own listing
+            </h2>
+            <p className="booking-modal-subtitle">
+              Property owners cannot book a visit on their own listing. Manage incoming requests or edit details from your Owner Dashboard.
+            </p>
+            <div className="confirmation-actions" style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', justifyContent: 'center' }}>
+              <Link to={`/dashboard/edit/${property.id}`} className="submit-booking-btn" style={{ textDecoration: 'none' }} onClick={handleClose}>
+                Edit Listing
+              </Link>
+              <button type="button" className="return-details-btn" onClick={handleClose}>
+                Close
+              </button>
+            </div>
+          </div>
+        ) : !isSubmitted ? (
           <>
-            {/* Modal Header */}
             <div className="modal-header-section">
               <span className="booking-badge">📅 Schedule a Property Visit</span>
               <h2 id="booking-modal-title" className="booking-modal-title">Book a Visit</h2>
               <p className="booking-modal-subtitle">
-                Choose a convenient date and time to visit this space. The property owner will be notified to confirm.
+                Choose a convenient date and time. Your request is saved securely to Firestore for the owner to respond.
               </p>
             </div>
 
-            {/* Requirement 4: Automatically displayed property details */}
             <div className="property-summary-banner">
               <div className="summary-col">
                 <span className="summary-label">Property:</span>
@@ -159,8 +255,10 @@ function BookVisitModal({ property, isOpen, onClose }) {
                 <span className="summary-value">📍 {location}</span>
               </div>
               <div className="summary-col">
-                <span className="summary-label">Monthly Rent:</span>
-                <span className="summary-price">₹{rent.toLocaleString('en-IN')}/mo</span>
+                <span className="summary-label">{isSale ? 'Asking Price:' : 'Monthly Rent:'}</span>
+                <span className="summary-price">
+                  {formatListingPrice(numericPrice, transactionType, rentPeriod)}
+                </span>
               </div>
               <div className="summary-col">
                 <span className="summary-label">Owner:</span>
@@ -168,10 +266,24 @@ function BookVisitModal({ property, isOpen, onClose }) {
               </div>
             </div>
 
-            {/* Requirement 3: Professional Booking Form */}
+            {submitError && (
+              <div className="validation-error-box" style={{ marginBottom: '1rem' }} role="alert">
+                <span>⚠️</span>
+                <span>{submitError}</span>
+              </div>
+            )}
+
+            {isLegacy && (
+              <div className="storage-info-note" style={{ marginBottom: '1rem' }}>
+                <span className="storage-icon">ℹ️</span>
+                <p>
+                  This is a legacy showcase listing. Your request will still be saved under <strong>My Visits</strong>, and you can also call the owner directly on the details page.
+                </p>
+              </div>
+            )}
+
             <form className="booking-form" onSubmit={handleSubmit} noValidate>
               <div className="form-grid">
-                {/* 1. Full Name */}
                 <div className="form-group">
                   <label htmlFor="visitor-name">
                     Full Name <span className="required-star">*</span>
@@ -190,7 +302,6 @@ function BookVisitModal({ property, isOpen, onClose }) {
                   {errors.fullName && <span className="field-error-msg">{errors.fullName}</span>}
                 </div>
 
-                {/* 2. Phone Number */}
                 <div className="form-group">
                   <label htmlFor="visitor-phone">
                     Phone Number <span className="required-star">*</span>
@@ -209,7 +320,6 @@ function BookVisitModal({ property, isOpen, onClose }) {
                   {errors.phoneNumber && <span className="field-error-msg">{errors.phoneNumber}</span>}
                 </div>
 
-                {/* 3. Preferred Visit Date */}
                 <div className="form-group">
                   <label htmlFor="visit-date">
                     Preferred Visit Date <span className="required-star">*</span>
@@ -228,7 +338,6 @@ function BookVisitModal({ property, isOpen, onClose }) {
                   {errors.visitDate && <span className="field-error-msg">{errors.visitDate}</span>}
                 </div>
 
-                {/* 4. Preferred Visit Time */}
                 <div className="form-group">
                   <label htmlFor="visit-time">
                     Preferred Visit Time <span className="required-star">*</span>
@@ -243,16 +352,18 @@ function BookVisitModal({ property, isOpen, onClose }) {
                     className={errors.visitTime ? 'input-error' : ''}
                   >
                     <option value="">Select a time slot</option>
-                    <option value="10:00 AM - 12:00 PM">Morning (10:00 AM – 12:00 PM)</option>
-                    <option value="12:00 PM - 02:00 PM">Afternoon (12:00 PM – 02:00 PM)</option>
-                    <option value="02:00 PM - 04:00 PM">Late Afternoon (02:00 PM – 04:00 PM)</option>
-                    <option value="04:00 PM - 06:00 PM">Evening (04:00 PM – 06:00 PM)</option>
-                    <option value="06:00 PM - 08:00 PM">Late Evening (06:00 PM – 08:00 PM)</option>
+                    {VISIT_TIME_SLOTS.map((slot) => {
+                      const passed = visitDate === todayStr && isVisitSlotInPast(visitDate, slot.value);
+                      return (
+                        <option key={slot.value} value={slot.value} disabled={passed}>
+                          {passed ? `${slot.label} (Passed)` : slot.label}
+                        </option>
+                      );
+                    })}
                   </select>
                   {errors.visitTime && <span className="field-error-msg">{errors.visitTime}</span>}
                 </div>
 
-                {/* 5. Additional Message (optional) */}
                 <div className="form-group full-width">
                   <label htmlFor="visit-message">
                     Additional Message <span className="optional-tag">(Optional)</span>
@@ -267,24 +378,19 @@ function BookVisitModal({ property, isOpen, onClose }) {
                 </div>
               </div>
 
-              {/* Requirement 5: Submit Button */}
               <div className="form-actions">
-                <button 
-                  type="submit" 
+                <button
+                  type="submit"
                   className="submit-booking-btn"
                   id="submit-visit-request-btn"
+                  disabled={submitting}
                 >
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <line x1="22" y1="2" x2="11" y2="13" />
-                    <polygon points="22 2 15 22 11 13 2 9 22 2" />
-                  </svg>
-                  Submit Visit Request
+                  {submitting ? 'Submitting to Firestore...' : 'Submit Visit Request'}
                 </button>
               </div>
             </form>
           </>
         ) : (
-          /* Requirement 7 & 8: Confirmation Screen */
           <div className="confirmation-screen" id="visit-confirmation-screen">
             <div className="success-icon-badge" aria-hidden="true">
               <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#16a34a" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -295,10 +401,9 @@ function BookVisitModal({ property, isOpen, onClose }) {
 
             <h2 className="confirmation-heading">Your visit request has been submitted successfully!</h2>
             <p className="confirmation-subtext">
-              The owner has received your request and will reach out via phone to coordinate your visit.
+              Your visit request is now stored in Firestore with status <strong>Pending</strong>. You can track owner updates under <strong>Visits</strong>.
             </p>
 
-            {/* Visit Details Summary */}
             {submittedData && (
               <div className="confirmation-details-box">
                 <div className="confirm-row">
@@ -317,7 +422,7 @@ function BookVisitModal({ property, isOpen, onClose }) {
                 </div>
                 <div className="confirm-row">
                   <span className="confirm-label">Visitor:</span>
-                  <span className="confirm-value">{submittedData.fullName} • {submittedData.phoneNumber}</span>
+                  <span className="confirm-value">{submittedData.requesterName} • {submittedData.requesterPhone}</span>
                 </div>
                 <div className="confirm-row">
                   <span className="confirm-label">Property Owner:</span>
@@ -332,18 +437,12 @@ function BookVisitModal({ property, isOpen, onClose }) {
               </div>
             )}
 
-            {/* Storage note explaining localStorage limitations for demo */}
-            <div className="storage-info-note">
-              <span className="storage-icon">ℹ️</span>
-              <p>
-                <strong>Demo Mode Storage:</strong> This visit request is saved in your browser's <code>localStorage</code> under <code>rentconnect_visit_requests</code>. It will persist in this browser session without sending data to an external server.
-              </p>
-            </div>
-
-            {/* Return to Property Details */}
-            <div className="confirmation-actions">
-              <button 
-                type="button" 
+            <div className="confirmation-actions" style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', justifyContent: 'center' }}>
+              <Link to="/my-visits" className="submit-booking-btn" style={{ textDecoration: 'none' }} onClick={handleClose}>
+                View My Visits
+              </Link>
+              <button
+                type="button"
                 className="return-details-btn"
                 onClick={handleClose}
                 id="return-to-details-btn"
@@ -355,6 +454,22 @@ function BookVisitModal({ property, isOpen, onClose }) {
         )}
       </div>
     </div>
+  );
+}
+
+function BookVisitModal({ property, isOpen, onClose }) {
+  const { user, profile, isAuthenticated } = useAuth();
+  if (!isOpen || !property) return null;
+
+  return (
+    <BookVisitModalContent
+      key={`${property.id}-${profile?.uid || user?.uid || 'guest'}-${Boolean(profile)}`}
+      property={property}
+      onClose={onClose}
+      user={user}
+      profile={profile}
+      isAuthenticated={isAuthenticated}
+    />
   );
 }
 

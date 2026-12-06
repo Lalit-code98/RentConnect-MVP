@@ -1,0 +1,52 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isAllowedImageFilename(fileName) {
+      return fileName.size() > 0
+        && fileName.size() <= 180
+        && fileName.matches('^[^/]+\\.([jJ][pP][eE]?[gG]|[pP][nN][gG]|[wW][eE][bB][pP])$');
+    }
+
+    // Owner-scoped property images: propertyImages/{uid}/{propertyId}/{fileName}
+    match /propertyImages/{uid}/{propertyId}/{fileName} {
+      // Public read for displaying listing photos in the marketplace
+      allow read: if true;
+
+      // Only the authenticated owner may upload into their own UID path;
+      // enforces supported extension (.jpg/.jpeg/.png/.webp), MIME type (JPEG, PNG, WebP),
+      // and 5 MB max file size.
+      allow create, update: if request.auth != null
+        && request.auth.uid == uid
+        && request.resource != null
+        && isAllowedImageFilename(fileName)
+        && request.resource.size <= 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/(jpeg|png|webp)');
+
+      // Only the authenticated owner may delete files in their own UID path
+      allow delete: if request.auth != null
+        && request.auth.uid == uid;
+    }
+
+    // Private user profile image: profileImages/{uid}/{fileName}
+    match /profileImages/{uid}/{fileName} {
+      allow read: if request.auth != null
+        && request.auth.uid == uid;
+
+      allow create, update: if request.auth != null
+        && request.auth.uid == uid
+        && request.resource != null
+        && isAllowedImageFilename(fileName)
+        && request.resource.size <= 2 * 1024 * 1024
+        && request.resource.contentType.matches('image/(jpeg|png|webp)');
+
+      allow delete: if request.auth != null
+        && request.auth.uid == uid;
+    }
+
+    // Deny all other Storage reads/writes
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

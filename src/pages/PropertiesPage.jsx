@@ -1,37 +1,82 @@
 import React, { useState, useEffect } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { CATEGORIES, getProperties } from '../services/propertyService';
+import { useSearchParams, useNavigate, useLocation } from 'react-router-dom';
+import {
+  CATEGORIES,
+  ALL_CATEGORIES,
+  LEGACY_RESIDENTIAL_CATEGORY,
+  TRANSACTION_TYPES,
+  RENTAL_ONLY_CATEGORIES,
+  AVAILABILITY_STATUS,
+  formatINR,
+} from '../constants/propertyConstants';
+import { useAuth } from '../context/AuthContext';
+import { getProperties } from '../services/propertyService';
+import { getUserFavoriteIds, toggleFavorite } from '../services/favoriteService';
+import { matchesCategoryFilter } from '../utils/propertyNormalizer';
 import PropertyCard from '../components/PropertyCard';
 import OwnerContactModal from '../components/OwnerContactModal';
 import './PropertiesPage.css';
 
-// Helper for Indian Rupee (INR) currency formatting
-const formatINR = (amount) => {
-  return '₹' + Number(amount).toLocaleString('en-IN');
-};
+const RENT_BUDGET_PRESETS = [
+  { label: '₹5,000 – ₹10,000', min: '5000', max: '10000' },
+  { label: '₹10,000 – ₹20,000', min: '10000', max: '20000' },
+  { label: 'Under ₹7,000', min: '0', max: '7000' },
+];
+
+const SALE_BUDGET_PRESETS = [
+  { label: 'Under ₹25,00,000', min: '0', max: '2500000' },
+  { label: '₹25L – ₹50L', min: '2500000', max: '5000000' },
+  { label: '₹50,00,000+', min: '5000000', max: '' },
+];
 
 function PropertiesPage() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const rawCategoryParam = searchParams.get('category');
+  const { user, isAuthenticated } = useAuth();
+  const navigate = useNavigate();
+  const routerLocation = useLocation();
+  const [favoriteIds, setFavoriteIds] = useState(new Set());
+  const [favoriteBusyId, setFavoriteBusyId] = useState('');
 
-  // Normalize URL category parameter
-  const resolveCategory = (param) => {
-    if (!param || param === 'All') return 'All';
-    if (param.toLowerCase().includes('commercial') || param.toLowerCase().includes('shop')) {
-      return CATEGORIES.COMMERCIAL;
-    }
-    if (param.toLowerCase().includes('room') || param.toLowerCase().includes('pg') || param.toLowerCase().includes('residential')) {
-      return CATEGORIES.RESIDENTIAL;
-    }
+  // Normalize URL transaction type parameter
+  const resolveTransactionType = (param) => {
+    if (!param) return 'All';
+    const lower = param.toLowerCase();
+    if (lower === 'rent' || lower === 'rental') return TRANSACTION_TYPES.RENT;
+    if (lower === 'sale' || lower === 'buy') return TRANSACTION_TYPES.SALE;
     return 'All';
   };
 
-  const initialCategory = resolveCategory(rawCategoryParam);
-  const initialLocation = searchParams.get('location') || '';
-  const initialMinRent = searchParams.get('min') || searchParams.get('minRent') || '';
-  const initialMaxRent = searchParams.get('max') || searchParams.get('maxRent') || '';
+  // Normalize URL category parameter (supports all 5 categories + legacy string)
+  const resolveCategory = (param) => {
+    if (!param || param === 'All') return 'All';
+    if (ALL_CATEGORIES.includes(param)) return param;
+    if (param === LEGACY_RESIDENTIAL_CATEGORY) return LEGACY_RESIDENTIAL_CATEGORY;
 
-  // Properties Data State (Live Firestore or Local Fallback)
+    const lower = param.toLowerCase();
+    if (lower.includes('commercial') || lower.includes('shop')) return CATEGORIES.COMMERCIAL;
+    if (lower.includes('pg') || lower.includes('hostel')) {
+      return lower.includes('room') && lower.includes('residential')
+        ? LEGACY_RESIDENTIAL_CATEGORY
+        : CATEGORIES.PG_HOSTEL;
+    }
+    if (lower.includes('flat') || lower.includes('apartment')) return CATEGORIES.FLAT_APARTMENT;
+    if (lower.includes('house') || lower.includes('villa')) return CATEGORIES.INDEPENDENT_HOUSE;
+    if (lower.includes('room')) return CATEGORIES.ROOM;
+    return 'All';
+  };
+
+  const transactionType = resolveTransactionType(searchParams.get('type'));
+  const rawCategory = resolveCategory(searchParams.get('category'));
+  const selectedCategory =
+    transactionType === TRANSACTION_TYPES.SALE && RENTAL_ONLY_CATEGORIES.includes(rawCategory)
+      ? 'All'
+      : rawCategory;
+  const locationSearch = searchParams.get('location') || '';
+  const minRent = searchParams.get('min') || searchParams.get('minRent') || '';
+  const maxRent = searchParams.get('max') || searchParams.get('maxRent') || '';
+  const availabilityFilter = searchParams.get('availability') || 'All';
+
+  // Properties Data State
   const [properties, setProperties] = useState([]);
   const [loading, setLoading] = useState(true);
   const [dataInfo, setDataInfo] = useState({
@@ -40,15 +85,9 @@ function PropertiesPage() {
     reason: '',
   });
 
-  // Filter States
-  const [selectedCategory, setSelectedCategory] = useState(initialCategory);
-  const [locationSearch, setLocationSearch] = useState(initialLocation);
-  const [minRent, setMinRent] = useState(initialMinRent);
-  const [maxRent, setMaxRent] = useState(initialMaxRent);
-  const [validationError, setValidationError] = useState('');
   const [selectedPropertyForContact, setSelectedPropertyForContact] = useState(null);
 
-  // Fetch properties from propertyService on component mount
+  // Fetch normalized properties from propertyService on mount
   useEffect(() => {
     let isMounted = true;
     async function loadPropertiesData() {
@@ -78,42 +117,99 @@ function PropertiesPage() {
     };
   }, []);
 
-  // Sync state if URL query parameters change (e.g. from homepage category cards or search)
+  // Load user's favorites when signed in
   useEffect(() => {
-    const cat = resolveCategory(searchParams.get('category'));
-    const loc = searchParams.get('location') || '';
-    const min = searchParams.get('min') || searchParams.get('minRent') || '';
-    const max = searchParams.get('max') || searchParams.get('maxRent') || '';
-    setSelectedCategory(cat);
-    setLocationSearch(loc);
-    if (min !== minRent) setMinRent(min);
-    if (max !== maxRent) setMaxRent(max);
-  }, [searchParams]);
+    let isMounted = true;
+    async function loadFavs() {
+      if (!isAuthenticated || !user?.uid) {
+        if (isMounted) setFavoriteIds(new Set());
+        return;
+      }
+      try {
+        const ids = await getUserFavoriteIds(user.uid);
+        if (isMounted) setFavoriteIds(ids);
+      } catch (err) {
+        console.warn('Could not load favorites:', err.message);
+      }
+    }
+    loadFavs();
+    return () => {
+      isMounted = false;
+    };
+  }, [isAuthenticated, user?.uid]);
 
-  // Validate budget inputs whenever minRent or maxRent changes
-  useEffect(() => {
-    const min = parseFloat(minRent);
-    const max = parseFloat(maxRent);
-
-    if (minRent !== '' && min < 0) {
-      setValidationError('Minimum rent cannot be negative.');
+  const handleToggleFavorite = async (property) => {
+    if (!isAuthenticated || !user?.uid) {
+      navigate('/login', { state: { from: routerLocation } });
       return;
     }
-    if (maxRent !== '' && max < 0) {
-      setValidationError('Maximum rent cannot be negative.');
-      return;
+    const currentlyFav = favoriteIds.has(property.id);
+    setFavoriteBusyId(property.id);
+    try {
+      const nextState = await toggleFavorite(user.uid, property.id, currentlyFav);
+      setFavoriteIds((prev) => {
+        const next = new Set(prev);
+        if (nextState) next.add(property.id);
+        else next.delete(property.id);
+        return next;
+      });
+    } catch (err) {
+      console.error('Failed to update favorite:', err);
+    } finally {
+      setFavoriteBusyId('');
     }
-    if (minRent !== '' && maxRent !== '' && min > max) {
-      setValidationError(`Minimum rent (${formatINR(min)}) cannot be greater than Maximum rent (${formatINR(max)}).`);
-      return;
+  };
+
+  // Derived validation error from URL-synced budget bounds
+  const parsedMin = parseFloat(minRent);
+  const parsedMax = parseFloat(maxRent);
+  let validationError = '';
+  if (minRent !== '' && parsedMin < 0) {
+    validationError = 'Minimum budget cannot be negative.';
+  } else if (maxRent !== '' && parsedMax < 0) {
+    validationError = 'Maximum budget cannot be negative.';
+  } else if (minRent !== '' && maxRent !== '' && parsedMin > parsedMax) {
+    validationError = `Minimum budget (${formatINR(parsedMin)}) cannot be greater than Maximum budget (${formatINR(parsedMax)}).`;
+  }
+
+  const updateFilterParam = (key, value, { replace = false, clearLegacyKey = null } = {}) => {
+    const newParams = new URLSearchParams(searchParams);
+    if (clearLegacyKey) {
+      newParams.delete(clearLegacyKey);
+    }
+    if (!value || value === 'All') {
+      newParams.delete(key);
+    } else {
+      newParams.set(key, value);
+    }
+    setSearchParams(newParams, { replace });
+  };
+
+  const handleTransactionChange = (nextType) => {
+    const newParams = new URLSearchParams(searchParams);
+    if (nextType === 'All') {
+      newParams.delete('type');
+    } else {
+      newParams.set('type', nextType);
     }
 
-    setValidationError('');
-  }, [minRent, maxRent]);
+    // PG / Hostel is strictly rental-only
+    if (nextType === TRANSACTION_TYPES.SALE && RENTAL_ONLY_CATEGORIES.includes(selectedCategory)) {
+      newParams.delete('category');
+    }
 
-  // Handle category pill clicks
+    // Clear mismatched budget presets when toggling between Rent and Sale
+    newParams.delete('min');
+    newParams.delete('max');
+    newParams.delete('minRent');
+    newParams.delete('maxRent');
+    setSearchParams(newParams);
+  };
+
   const handleCategorySelect = (category) => {
-    setSelectedCategory(category);
+    if (transactionType === TRANSACTION_TYPES.SALE && RENTAL_ONLY_CATEGORIES.includes(category)) {
+      return;
+    }
     const newParams = new URLSearchParams(searchParams);
     if (category === 'All') {
       newParams.delete('category');
@@ -123,64 +219,83 @@ function PropertiesPage() {
     setSearchParams(newParams);
   };
 
-  // Quick budget preset handler
   const handleBudgetPreset = (min, max) => {
-    setMinRent(min.toString());
-    setMaxRent(max.toString());
+    const newParams = new URLSearchParams(searchParams);
+    newParams.delete('minRent');
+    newParams.delete('maxRent');
+    if (min !== '') newParams.set('min', min);
+    else newParams.delete('min');
+    if (max !== '') newParams.set('max', max);
+    else newParams.delete('max');
+    setSearchParams(newParams);
   };
 
-  // Reset all filters to default
   const handleResetFilters = () => {
-    setSelectedCategory('All');
-    setLocationSearch('');
-    setMinRent('');
-    setMaxRent('');
-    setValidationError('');
     setSearchParams({});
   };
 
   // COMBINED FILTERING LOGIC
   const filteredProperties = properties.filter((property) => {
-    // If budget validation error exists, do not show any mismatched properties
-    if (validationError) {
+    if (validationError) return false;
+
+    // 1. Transaction Type (Rent vs Sale)
+    if (transactionType !== 'All' && property.transactionType !== transactionType) {
       return false;
     }
 
-    // 1. Category Filter
-    if (selectedCategory !== 'All' && property.category !== selectedCategory) {
+    // 2. Category Filter (with legacy Residential Room / PG support)
+    if (!matchesCategoryFilter(property, selectedCategory)) {
       return false;
     }
 
-    // 2. Location Search Filter (case-insensitive search against location and title)
+    // 3. Availability Filter
+    if (
+      availabilityFilter === AVAILABILITY_STATUS.AVAILABLE &&
+      property.availability !== AVAILABILITY_STATUS.AVAILABLE
+    ) {
+      return false;
+    }
+
+    // 4. Location Search Filter (city, locality, full address, pincode, and title)
     if (locationSearch.trim()) {
       const query = locationSearch.toLowerCase().trim();
-      const matchesLocation = property.location?.toLowerCase().includes(query);
-      const matchesTitle = property.title?.toLowerCase().includes(query);
-      if (!matchesLocation && !matchesTitle) {
+      const locMatch = property.locationData?.searchText?.includes(query) ||
+        property.location?.toLowerCase().includes(query);
+      const titleMatch = property.title?.toLowerCase().includes(query);
+      if (!locMatch && !titleMatch) {
         return false;
       }
     }
 
-    // 3. Minimum Monthly Rent Filter
-    if (minRent !== '' && !isNaN(Number(minRent))) {
-      if (Number(property.rent) < Number(minRent)) {
-        return false;
-      }
+    // 5. Minimum & Maximum Budget Filter
+    const numericPrice = Number(property.price ?? property.rent ?? 0);
+    if (minRent !== '' && !isNaN(Number(minRent)) && numericPrice < Number(minRent)) {
+      return false;
     }
-
-    // 4. Maximum Monthly Rent Filter
-    if (maxRent !== '' && !isNaN(Number(maxRent))) {
-      if (Number(property.rent) > Number(maxRent)) {
-        return false;
-      }
+    if (maxRent !== '' && !isNaN(Number(maxRent)) && numericPrice > Number(maxRent)) {
+      return false;
     }
 
     return true;
   });
 
-  const commercialCount = properties.filter(p => p.category === CATEGORIES.COMMERCIAL).length;
-  const residentialCount = properties.filter(p => p.category === CATEGORIES.RESIDENTIAL).length;
-  const isAnyFilterActive = selectedCategory !== 'All' || locationSearch.trim() !== '' || minRent !== '' || maxRent !== '';
+  const isSaleView = transactionType === TRANSACTION_TYPES.SALE;
+  const presets = isSaleView ? SALE_BUDGET_PRESETS : RENT_BUDGET_PRESETS;
+
+  const isAnyFilterActive =
+    transactionType !== 'All' ||
+    selectedCategory !== 'All' ||
+    locationSearch.trim() !== '' ||
+    minRent !== '' ||
+    maxRent !== '' ||
+    availabilityFilter !== 'All';
+
+  const countByCat = (cat) =>
+    properties.filter(
+      (p) =>
+        (transactionType === 'All' || p.transactionType === transactionType) &&
+        matchesCategoryFilter(p, cat)
+    ).length;
 
   return (
     <div className="properties-page container">
@@ -189,17 +304,23 @@ function PropertiesPage() {
         <div className="filter-header">
           <div>
             <h1 className="page-title">
-              {selectedCategory === 'All' ? 'All Rental Listings' : selectedCategory}
+              {selectedCategory === 'All'
+                ? transactionType === TRANSACTION_TYPES.SALE
+                  ? 'Properties For Sale'
+                  : transactionType === TRANSACTION_TYPES.RENT
+                    ? 'Properties For Rent'
+                    : 'All Marketplace Listings'
+                : selectedCategory}
             </h1>
             <p className="page-subtitle">
-              Showing {filteredProperties.length} of {properties.length} verified listings in Surat
+              Showing {filteredProperties.length} of {properties.length} verified listings
               {dataInfo.isLive ? (
                 <span className="data-source-badge live" title="Connected to Firebase Firestore">
                   <span className="badge-dot live-dot"></span>
                   Live Firestore
                 </span>
               ) : (
-                <span className="data-source-badge local" title="Firebase not configured in .env.local; using local sample data fallback">
+                <span className="data-source-badge local" title="Using local sample data fallback">
                   <span className="badge-dot local-dot"></span>
                   Local Mock Data (Demo)
                 </span>
@@ -207,7 +328,6 @@ function PropertiesPage() {
             </p>
           </div>
 
-          {/* Reset Filters Action Button */}
           {isAnyFilterActive && (
             <button
               type="button"
@@ -224,52 +344,100 @@ function PropertiesPage() {
           )}
         </div>
 
-        {/* 1. Category Filter Tabs */}
+        {/* 1. Transaction Mode Switch (All / For Rent / For Sale) */}
+        <div className="transaction-filter-row">
+          <div className="transaction-segmented" role="group" aria-label="Transaction type">
+            <button
+              type="button"
+              id="tx-filter-all"
+              className={`tx-seg-btn ${transactionType === 'All' ? 'active' : ''}`}
+              onClick={() => handleTransactionChange('All')}
+            >
+              All ({properties.length})
+            </button>
+            <button
+              type="button"
+              id="tx-filter-rent"
+              className={`tx-seg-btn ${transactionType === TRANSACTION_TYPES.RENT ? 'active' : ''}`}
+              onClick={() => handleTransactionChange(TRANSACTION_TYPES.RENT)}
+            >
+              For Rent ({properties.filter((p) => p.transactionType === TRANSACTION_TYPES.RENT).length})
+            </button>
+            <button
+              type="button"
+              id="tx-filter-sale"
+              className={`tx-seg-btn ${transactionType === TRANSACTION_TYPES.SALE ? 'active' : ''}`}
+              onClick={() => handleTransactionChange(TRANSACTION_TYPES.SALE)}
+            >
+              For Sale / Buy ({properties.filter((p) => p.transactionType === TRANSACTION_TYPES.SALE).length})
+            </button>
+          </div>
+
+          <div className="availability-select-wrap">
+            <label htmlFor="availability-filter">Availability:</label>
+            <select
+              id="availability-filter"
+              value={availabilityFilter}
+              onChange={(e) => updateFilterParam('availability', e.target.value)}
+            >
+              <option value="All">All Statuses</option>
+              <option value={AVAILABILITY_STATUS.AVAILABLE}>Available Only</option>
+            </select>
+          </div>
+        </div>
+
+        {/* 2. All 5 Category Filter Tabs */}
         <div className="category-filter-bar">
           <button
             type="button"
             className={`filter-pill ${selectedCategory === 'All' ? 'pill-active' : ''}`}
             onClick={() => handleCategorySelect('All')}
           >
-            All Spaces ({properties.length})
+            All Categories
           </button>
-          <button
-            type="button"
-            id="filter-btn-commercial"
-            className={`filter-pill ${selectedCategory === CATEGORIES.COMMERCIAL ? 'pill-active' : ''}`}
-            onClick={() => handleCategorySelect(CATEGORIES.COMMERCIAL)}
-          >
-            🏬 Commercial Shops ({commercialCount})
-          </button>
-          <button
-            type="button"
-            id="filter-btn-residential"
-            className={`filter-pill ${selectedCategory === CATEGORIES.RESIDENTIAL ? 'pill-active' : ''}`}
-            onClick={() => handleCategorySelect(CATEGORIES.RESIDENTIAL)}
-          >
-            🛏️ Residential Rooms / PGs ({residentialCount})
-          </button>
+
+          {ALL_CATEGORIES.map((category) => {
+            const disabled =
+              isSaleView && RENTAL_ONLY_CATEGORIES.includes(category);
+            const active = selectedCategory === category;
+            const slug = category.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+            return (
+              <button
+                key={category}
+                type="button"
+                id={`filter-btn-${slug}`}
+                disabled={disabled}
+                className={`filter-pill ${active ? 'pill-active' : ''} ${disabled ? 'pill-disabled' : ''}`}
+                onClick={() => handleCategorySelect(category)}
+                title={disabled ? 'PG / Hostel is available for rent only' : category}
+              >
+                {category} ({countByCat(category)})
+                {RENTAL_ONLY_CATEGORIES.includes(category) && (
+                  <span className="pill-sub-tag">Rent only</span>
+                )}
+              </button>
+            );
+          })}
         </div>
 
-        {/* 2. Combined Filter Inputs: Location & Min/Max Monthly Rent */}
+        {/* 3. Location Search & Budget Filters */}
         <div className="filter-inputs-grid">
-          {/* Location Search Input */}
           <div className="input-group location-group">
-            <label htmlFor="prop-location">Location Search</label>
+            <label htmlFor="prop-location">Location (City, Locality, Pincode)</label>
             <div className="input-with-icon">
               <span className="field-icon">📍</span>
               <input
                 id="prop-location"
                 type="text"
-                placeholder="Enter area (e.g. Adajan, Vesu, City Light)..."
+                placeholder="Search city, locality, address, or pincode (e.g. Adajan, Vesu, 395009)..."
                 value={locationSearch}
-                onChange={(e) => setLocationSearch(e.target.value)}
+                onChange={(e) => updateFilterParam('location', e.target.value, { replace: true })}
               />
               {locationSearch && (
                 <button
                   type="button"
                   className="clear-input-btn"
-                  onClick={() => setLocationSearch('')}
+                  onClick={() => updateFilterParam('location', '', { replace: true })}
                   aria-label="Clear location search"
                 >
                   &times;
@@ -278,26 +446,31 @@ function PropertiesPage() {
             </div>
           </div>
 
-          {/* Min Monthly Rent Input */}
           <div className="input-group budget-input-group">
-            <label htmlFor="min-rent">Min Rent (₹/mo)</label>
+            <label htmlFor="min-rent">
+              {isSaleView ? 'Min Price (₹)' : transactionType === TRANSACTION_TYPES.RENT ? 'Min Rent (₹/mo)' : 'Min Budget (₹)'}
+            </label>
             <div className="input-with-currency">
               <span className="currency-symbol">₹</span>
               <input
                 id="min-rent"
                 type="number"
                 min="0"
-                step="500"
+                step={isSaleView ? '50000' : '500'}
                 placeholder="0"
                 value={minRent}
-                onChange={(e) => setMinRent(e.target.value)}
+                onChange={(e) =>
+                  updateFilterParam('min', e.target.value, { replace: true, clearLegacyKey: 'minRent' })
+                }
               />
               {minRent && (
                 <button
                   type="button"
                   className="clear-input-btn"
-                  onClick={() => setMinRent('')}
-                  aria-label="Clear minimum rent"
+                  onClick={() =>
+                    updateFilterParam('min', '', { replace: true, clearLegacyKey: 'minRent' })
+                  }
+                  aria-label="Clear minimum budget"
                 >
                   &times;
                 </button>
@@ -305,26 +478,31 @@ function PropertiesPage() {
             </div>
           </div>
 
-          {/* Max Monthly Rent Input */}
           <div className="input-group budget-input-group">
-            <label htmlFor="max-rent">Max Rent (₹/mo)</label>
+            <label htmlFor="max-rent">
+              {isSaleView ? 'Max Price (₹)' : transactionType === TRANSACTION_TYPES.RENT ? 'Max Rent (₹/mo)' : 'Max Budget (₹)'}
+            </label>
             <div className="input-with-currency">
               <span className="currency-symbol">₹</span>
               <input
                 id="max-rent"
                 type="number"
                 min="0"
-                step="500"
-                placeholder="e.g. 20000"
+                step={isSaleView ? '50000' : '500'}
+                placeholder={isSaleView ? 'e.g. 5000000' : 'e.g. 20000'}
                 value={maxRent}
-                onChange={(e) => setMaxRent(e.target.value)}
+                onChange={(e) =>
+                  updateFilterParam('max', e.target.value, { replace: true, clearLegacyKey: 'maxRent' })
+                }
               />
               {maxRent && (
                 <button
                   type="button"
                   className="clear-input-btn"
-                  onClick={() => setMaxRent('')}
-                  aria-label="Clear maximum rent"
+                  onClick={() =>
+                    updateFilterParam('max', '', { replace: true, clearLegacyKey: 'maxRent' })
+                  }
+                  aria-label="Clear maximum budget"
                 >
                   &times;
                 </button>
@@ -335,40 +513,30 @@ function PropertiesPage() {
 
         {/* Quick Budget Presets */}
         <div className="budget-presets-row">
-          <span className="presets-label">Popular Budgets:</span>
-          <button
-            type="button"
-            className={`preset-btn ${minRent === '5000' && maxRent === '10000' ? 'preset-active' : ''}`}
-            onClick={() => handleBudgetPreset(5000, 10000)}
-          >
-            ₹5,000 – ₹10,000
-          </button>
-          <button
-            type="button"
-            className={`preset-btn ${minRent === '10000' && maxRent === '20000' ? 'preset-active' : ''}`}
-            onClick={() => handleBudgetPreset(10000, 20000)}
-          >
-            ₹10,000 – ₹20,000
-          </button>
-          <button
-            type="button"
-            className={`preset-btn ${minRent === '0' && maxRent === '6000' ? 'preset-active' : ''}`}
-            onClick={() => handleBudgetPreset(0, 6000)}
-          >
-            Under ₹6,000
-          </button>
+          <span className="presets-label">
+            {isSaleView ? 'Purchase Budgets:' : 'Popular Rent Budgets:'}
+          </span>
+          {presets.map((preset) => (
+            <button
+              key={preset.label}
+              type="button"
+              className={`preset-btn ${minRent === preset.min && maxRent === preset.max ? 'preset-active' : ''}`}
+              onClick={() => handleBudgetPreset(preset.min, preset.max)}
+            >
+              {preset.label}
+            </button>
+          ))}
           {(minRent || maxRent) && (
             <button
               type="button"
               className="clear-budget-link"
-              onClick={() => { setMinRent(''); setMaxRent(''); }}
+              onClick={() => handleBudgetPreset('', '')}
             >
               Clear Budget
             </button>
           )}
         </div>
 
-        {/* Budget Validation Error Notice */}
         {validationError && (
           <div className="validation-error-box" role="alert">
             <span className="error-icon">⚠️</span>
@@ -390,6 +558,9 @@ function PropertiesPage() {
               <PropertyCard
                 key={property.id}
                 property={property}
+                isFavorite={favoriteIds.has(property.id)}
+                favoriteBusy={favoriteBusyId === property.id}
+                onToggleFavorite={handleToggleFavorite}
                 onContactClick={(prop) => setSelectedPropertyForContact(prop)}
               />
             ))}
@@ -401,8 +572,7 @@ function PropertiesPage() {
             <p>
               {validationError
                 ? 'Please correct the budget range above to view properties.'
-                : 'No properties found matching your combined location and monthly budget criteria.'
-              }
+                : 'No properties found matching your selected category, location, availability, or budget criteria.'}
             </p>
             <div className="empty-state-actions">
               <button
@@ -417,7 +587,6 @@ function PropertiesPage() {
         )}
       </section>
 
-      {/* Owner Contact Modal */}
       {selectedPropertyForContact && (
         <OwnerContactModal
           property={selectedPropertyForContact}

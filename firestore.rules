@@ -1,0 +1,332 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isSelf(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isValidPhoneString(phone) {
+      return phone is string
+        && phone.trim().size() >= 10
+        && phone.trim().size() <= 25
+        && phone.trim().matches('^((\\+)|(\\())?[0-9]([0-9]| |-|\\(|\\)|\\+)*[0-9]$')
+        && phone.trim().replace('[^0-9]', '').size() >= 10;
+    }
+
+    function isValidHttpsUrl(url) {
+      return url is string
+        && url.size() >= 10
+        && url.size() <= 2048
+        && url.matches('^https://.+');
+    }
+
+    function isValidCategory(cat) {
+      return cat in [
+        'Commercial Shop',
+        'Room',
+        'PG / Hostel',
+        'Flat / Apartment',
+        'Independent House'
+      ];
+    }
+
+    function isValidTransaction(cat, tx) {
+      return (tx == 'rent' || tx == 'sale')
+        && !(cat == 'PG / Hostel' && tx == 'sale');
+    }
+
+    function isValidPropertyLocation(loc) {
+      return loc is map
+        && loc.keys().hasOnly(['city', 'locality', 'fullAddress', 'pincode', 'displayText', 'searchText'])
+        && loc.city is string
+        && loc.city.trim().size() >= 2
+        && loc.city.trim().size() <= 80
+        && loc.locality is string
+        && loc.locality.trim().size() >= 2
+        && loc.locality.trim().size() <= 120
+        && (!('fullAddress' in loc) || (loc.fullAddress is string && loc.fullAddress.size() <= 300))
+        && (!('pincode' in loc) || (loc.pincode is string && loc.pincode.size() <= 20))
+        && (!('displayText' in loc) || (loc.displayText is string && loc.displayText.size() <= 220))
+        && (!('searchText' in loc) || (loc.searchText is string && loc.searchText.size() <= 600));
+    }
+
+    function isValidImagesList(images) {
+      return images is list
+        && images.size() <= 8
+        && (images.size() < 1 || isValidHttpsUrl(images[0]))
+        && (images.size() < 2 || isValidHttpsUrl(images[1]))
+        && (images.size() < 3 || isValidHttpsUrl(images[2]))
+        && (images.size() < 4 || isValidHttpsUrl(images[3]))
+        && (images.size() < 5 || isValidHttpsUrl(images[4]))
+        && (images.size() < 6 || isValidHttpsUrl(images[5]))
+        && (images.size() < 7 || isValidHttpsUrl(images[6]))
+        && (images.size() < 8 || isValidHttpsUrl(images[7]));
+    }
+
+    function isValidPropertyImagePath(pathStr, uid) {
+      let parts = pathStr.split('/');
+      return pathStr is string
+        && pathStr.size() > 0
+        && pathStr.size() <= 400
+        && parts.size() == 4
+        && parts[0] == 'propertyImages'
+        && parts[1] == uid
+        && parts[2].size() > 0
+        && parts[3].size() > 0;
+    }
+
+    function isValidImagePathsList(paths, uid) {
+      return paths is list
+        && paths.size() <= 8
+        && (paths.size() < 1 || isValidPropertyImagePath(paths[0], uid))
+        && (paths.size() < 2 || isValidPropertyImagePath(paths[1], uid))
+        && (paths.size() < 3 || isValidPropertyImagePath(paths[2], uid))
+        && (paths.size() < 4 || isValidPropertyImagePath(paths[3], uid))
+        && (paths.size() < 5 || isValidPropertyImagePath(paths[4], uid))
+        && (paths.size() < 6 || isValidPropertyImagePath(paths[5], uid))
+        && (paths.size() < 7 || isValidPropertyImagePath(paths[6], uid))
+        && (paths.size() < 8 || isValidPropertyImagePath(paths[7], uid));
+    }
+
+    function isValidProfileImagePath(pathStr, uid) {
+      let parts = pathStr.split('/');
+      return pathStr is string
+        && pathStr.size() > 0
+        && pathStr.size() <= 300
+        && parts.size() == 3
+        && parts[0] == 'profileImages'
+        && parts[1] == uid
+        && parts[2].size() > 0;
+    }
+
+    function isValidPropertyWrite(data) {
+      return data.keys().hasOnly([
+          'schemaVersion', 'ownerId', 'title', 'category', 'transactionType',
+          'price', 'rentPeriod', 'securityDeposit', 'location', 'description',
+          'sizeSqFt', 'bedrooms', 'bathrooms', 'furnishing', 'parking', 'floor',
+          'roomType', 'suitableFor', 'availableFor', 'amenities', 'images',
+          'imagePaths', 'availability', 'status', 'publicOwnerName',
+          'showDirectPhone', 'publicOwnerPhone', 'createdAt', 'updatedAt'
+        ])
+        && data.schemaVersion == 2
+        && data.ownerId == request.auth.uid
+        && data.title is string
+        && data.title.trim().size() >= 5
+        && data.title.trim().size() <= 160
+        && data.description is string
+        && data.description.trim().size() >= 15
+        && data.description.trim().size() <= 4000
+        && isValidCategory(data.category)
+        && isValidTransaction(data.category, data.transactionType)
+        && data.price is number
+        && data.price > 0
+        && ((data.transactionType == 'rent' && data.rentPeriod == 'month')
+          || (data.transactionType == 'sale' && (!('rentPeriod' in data) || data.rentPeriod == null)))
+        && (!('securityDeposit' in data) || data.securityDeposit == null || (data.securityDeposit is number && data.securityDeposit >= 0))
+        && (!('sizeSqFt' in data) || data.sizeSqFt == null || (data.sizeSqFt is number && data.sizeSqFt >= 0))
+        && (!('bedrooms' in data) || data.bedrooms == null || (data.bedrooms is number && data.bedrooms >= 0))
+        && (!('bathrooms' in data) || data.bathrooms == null || (data.bathrooms is number && data.bathrooms >= 0))
+        && (!('furnishing' in data) || (data.furnishing is string && data.furnishing.size() <= 80))
+        && (!('parking' in data) || (data.parking is string && data.parking.size() <= 80))
+        && (!('floor' in data) || (data.floor is string && data.floor.size() <= 80))
+        && (!('roomType' in data) || (data.roomType is string && data.roomType.size() <= 80))
+        && (!('suitableFor' in data) || (data.suitableFor is string && data.suitableFor.size() <= 120))
+        && (!('availableFor' in data) || (data.availableFor is string && data.availableFor.size() <= 120))
+        && (!('amenities' in data) || (data.amenities is list && data.amenities.size() <= 30))
+        && data.availability in ['available', 'unavailable']
+        && data.status == 'published'
+        && isValidPropertyLocation(data.location)
+        && isValidImagesList(data.images)
+        && (!('imagePaths' in data) || isValidImagePathsList(data.imagePaths, request.auth.uid))
+        && data.publicOwnerName is string
+        && data.publicOwnerName.trim().size() >= 1
+        && data.publicOwnerName.size() <= 120
+        && data.showDirectPhone is bool
+        && (
+          (data.showDirectPhone == true && isValidPhoneString(data.publicOwnerPhone))
+          || (data.showDirectPhone == false && (!('publicOwnerPhone' in data) || data.publicOwnerPhone == ''))
+        );
+    }
+
+    function isValidVisitCreate(data) {
+      return data.keys().hasOnly([
+          'propertyId', 'propertyTitle', 'propertyLocation', 'propertyCategory',
+          'transactionType', 'propertyPrice', 'ownerId', 'ownerName',
+          'isLegacyProperty', 'requesterUid', 'requesterName', 'requesterPhone',
+          'visitDate', 'visitTime', 'visitAt', 'message', 'status',
+          'createdAt', 'updatedAt'
+        ])
+        && data.requesterUid == request.auth.uid
+        && data.requesterName is string
+        && data.requesterName.trim().size() >= 2
+        && data.requesterName.size() <= 120
+        && isValidPhoneString(data.requesterPhone)
+        && data.propertyId is string
+        && data.propertyId.size() > 0
+        && data.propertyTitle is string
+        && data.propertyTitle.size() > 0
+        && data.isLegacyProperty is bool
+        && data.visitDate is string
+        && data.visitDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.visitTime is string
+        && data.visitTime.trim().size() >= 3
+        && data.visitTime.size() <= 80
+        && data.visitTime.trim().matches('^([0-9]{1,2}:[0-9]{2}[ ]*(AM|PM|am|pm)([ ]*(-|–)[ ]*[0-9]{1,2}:[0-9]{2}[ ]*(AM|PM|am|pm))?|([01]?[0-9]|2[0-3]):[0-5][0-9]([ ]*(-|–)[ ]*([01]?[0-9]|2[0-3]):[0-5][0-9])?)$')
+        && data.visitAt is timestamp
+        && data.visitAt >= request.time
+        && (!('message' in data) || (data.message is string && data.message.size() <= 1000))
+        && data.status == 'pending'
+        && data.createdAt == request.time
+        && data.updatedAt == request.time;
+    }
+
+    function targetPropertyDataAllowsVisit(data, prop) {
+      return (!('availability' in prop) || prop.availability != 'unavailable')
+        && prop.title is string
+        && data.propertyTitle == prop.title
+        && (
+          (
+            'ownerId' in prop
+            && prop.ownerId is string
+            && data.ownerId == prop.ownerId
+            && data.isLegacyProperty == false
+            && prop.ownerId != request.auth.uid
+          )
+          || (
+            (!('ownerId' in prop) || prop.ownerId == null)
+            && data.ownerId == null
+            && data.isLegacyProperty == true
+          )
+        );
+    }
+
+    function targetPropertyAllowsVisit(data) {
+      let propRef = /databases/$(database)/documents/properties/$(data.propertyId);
+      return exists(propRef)
+        && targetPropertyDataAllowsVisit(data, get(propRef).data);
+    }
+
+    function isValidVisitStatusTransition(existing, incoming) {
+      let isOwner = existing.ownerId is string && existing.ownerId == request.auth.uid;
+      let isRequester = existing.requesterUid == request.auth.uid;
+      return incoming.diff(existing).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && incoming.updatedAt == request.time
+        && (
+          (isOwner && existing.status == 'pending' && incoming.status in ['accepted', 'declined'])
+          || (isOwner && existing.status == 'accepted' && incoming.status == 'completed')
+          || (isRequester && existing.status == 'pending' && incoming.status == 'cancelled')
+        );
+    }
+
+    function isValidUserProfileWrite(uid, data) {
+      return data.keys().hasOnly([
+          'uid', 'fullName', 'email', 'phoneNumber', 'role',
+          'profileImage', 'profileImagePath', 'createdAt', 'updatedAt'
+        ])
+        && data.uid == uid
+        && data.fullName is string
+        && data.fullName.trim().size() >= 1
+        && data.fullName.size() <= 120
+        && data.email is string
+        && data.email.size() >= 3
+        && data.email.size() <= 254
+        && (
+          !('email' in request.auth.token)
+          || request.auth.token.email == null
+          || data.email.lower() == request.auth.token.email.lower()
+        )
+        && data.role in ['owner', 'renter', 'buyer']
+        && (!('phoneNumber' in data) || data.phoneNumber == '' || isValidPhoneString(data.phoneNumber))
+        && (!('profileImage' in data) || data.profileImage == '' || isValidHttpsUrl(data.profileImage))
+        && (
+          !('profileImagePath' in data)
+          || data.profileImagePath == ''
+          || isValidProfileImagePath(data.profileImagePath, uid)
+        );
+    }
+
+    // Public Property Listings (supports v2 listings and read-only legacy v1 listings)
+    match /properties/{propertyId} {
+      // Intentionally public read for marketplace browsing & legacy showcase listings
+      allow read: if true;
+
+      // Only authenticated users may create listings under their own UID
+      allow create: if isSignedIn()
+        && isValidPropertyWrite(request.resource.data)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      // Only the verified owner of a v2 listing may update it; ownerId & createdAt are immutable;
+      // legacy records lacking ownerId cannot be modified by clients.
+      allow update: if isSignedIn()
+        && resource.data.ownerId is string
+        && resource.data.ownerId == request.auth.uid
+        && request.resource.data.ownerId == resource.data.ownerId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time
+        && isValidPropertyWrite(request.resource.data);
+
+      // Only the verified owner of a v2 listing may delete it
+      allow delete: if isSignedIn()
+        && resource.data.ownerId is string
+        && resource.data.ownerId == request.auth.uid;
+    }
+
+    // Private User Profiles & Private Favorites
+    match /users/{uid} {
+      allow read: if isSelf(uid);
+      allow create: if isSelf(uid)
+        && isValidUserProfileWrite(uid, request.resource.data)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow update: if isSelf(uid)
+        && isValidUserProfileWrite(uid, request.resource.data)
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.email == resource.data.email
+        && (!('createdAt' in resource.data) || request.resource.data.createdAt == resource.data.createdAt)
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+
+      match /favorites/{propertyId} {
+        allow read, delete: if isSelf(uid);
+        allow create, update: if isSelf(uid)
+          && request.resource.data.keys().hasOnly(['propertyId', 'savedAt'])
+          && request.resource.data.propertyId == propertyId
+          && request.resource.data.savedAt == request.time;
+      }
+    }
+
+    // Protected Visit Requests
+    match /visitRequests/{requestId} {
+      // Never public: only the requester and the listing owner may read
+      allow read: if isSignedIn()
+        && (
+          resource.data.requesterUid == request.auth.uid
+          || (resource.data.ownerId is string && resource.data.ownerId == request.auth.uid)
+        );
+
+      // Authenticated users create pending requests targeting valid available properties;
+      // ownerId must match the real property record and owners cannot book visits on their own listings.
+      allow create: if isSignedIn()
+        && isValidVisitCreate(request.resource.data)
+        && targetPropertyAllowsVisit(request.resource.data);
+
+      // Strictly restricted status transitions only; all requester/property/owner fields are immutable.
+      allow update: if isSignedIn()
+        && isValidVisitStatusTransition(resource.data, request.resource.data);
+
+      allow delete: if false;
+    }
+
+    // Default deny for all other paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

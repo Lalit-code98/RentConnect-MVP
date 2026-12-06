@@ -1,7 +1,7 @@
 import React from 'react';
 import './ContactOwnerSection.css';
 
-function ContactOwnerSection({ ownerName, ownerPhone, propertyTitle }) {
+function ContactOwnerSection({ ownerName, ownerPhone }) {
   // Format clean phone number for tel: link (removes spaces, dashes, parentheses)
   const cleanTelNumber = ownerPhone ? ownerPhone.replace(/[^0-9+]/g, '') : '';
 

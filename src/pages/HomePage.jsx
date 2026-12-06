@@ -1,11 +1,21 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { CATEGORIES, getProperties, mockProperties } from '../services/propertyService';
+import {
+  CATEGORIES,
+  ALL_CATEGORIES,
+  TRANSACTION_TYPES,
+  RENTAL_ONLY_CATEGORIES,
+} from '../constants/propertyConstants';
+import { getProperties, mockProperties } from '../services/propertyService';
+import { normalizeProperty, matchesCategoryFilter } from '../utils/propertyNormalizer';
 import './HomePage.css';
 
 function HomePage() {
   const [locationQuery, setLocationQuery] = useState('');
-  const [properties, setProperties] = useState(mockProperties);
+  const [intent, setIntent] = useState(TRANSACTION_TYPES.RENT);
+  const [properties, setProperties] = useState(() =>
+    mockProperties.map((p) => normalizeProperty(p, p.id)).filter(Boolean)
+  );
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -28,16 +38,28 @@ function HomePage() {
 
   const handleSearch = (e) => {
     e.preventDefault();
+    const params = new URLSearchParams();
+    params.set('type', intent);
     if (locationQuery.trim()) {
-      navigate(`/properties?location=${encodeURIComponent(locationQuery.trim())}`);
-    } else {
-      navigate('/properties');
+      params.set('location', locationQuery.trim());
     }
+    navigate(`/properties?${params.toString()}`);
   };
 
-  const handleCategoryClick = (category) => {
-    navigate(`/properties?category=${encodeURIComponent(category)}`);
+  const handleCategoryClick = (category, overrideType = null) => {
+    const typeToUse = overrideType || intent;
+    const params = new URLSearchParams();
+    params.set('category', category);
+    if (RENTAL_ONLY_CATEGORIES.includes(category)) {
+      params.set('type', TRANSACTION_TYPES.RENT);
+    } else if (typeToUse) {
+      params.set('type', typeToUse);
+    }
+    navigate(`/properties?${params.toString()}`);
   };
+
+  const countForCategory = (cat) =>
+    properties.filter((p) => matchesCategoryFilter(p, cat)).length;
 
   return (
     <div className="home-container">
@@ -49,9 +71,33 @@ function HomePage() {
           </h1>
 
           <p className="hero-subtitle">
-            RentConnect connects property owners directly with individuals searching for 
-            commercial shops and residential rooms/PGs with zero middlemen.
+            RentConnect connects property owners directly with individuals and businesses looking
+            to rent or buy commercial shops, rooms, PGs, flats, and houses with zero middlemen.
           </p>
+
+          {/* Rent / Buy Intent Toggle */}
+          <div className="hero-intent-tabs" role="tablist" aria-label="Property transaction type">
+            <button
+              type="button"
+              id="home-intent-rent"
+              role="tab"
+              aria-selected={intent === TRANSACTION_TYPES.RENT}
+              className={`intent-tab-btn ${intent === TRANSACTION_TYPES.RENT ? 'active' : ''}`}
+              onClick={() => setIntent(TRANSACTION_TYPES.RENT)}
+            >
+              For Rent
+            </button>
+            <button
+              type="button"
+              id="home-intent-sale"
+              role="tab"
+              aria-selected={intent === TRANSACTION_TYPES.SALE}
+              className={`intent-tab-btn ${intent === TRANSACTION_TYPES.SALE ? 'active' : ''}`}
+              onClick={() => setIntent(TRANSACTION_TYPES.SALE)}
+            >
+              For Sale (Buy)
+            </button>
+          </div>
 
           {/* Location Search Input & Search Property Button */}
           <form className="search-form" onSubmit={handleSearch}>
@@ -66,7 +112,7 @@ function HomePage() {
                 type="text"
                 id="location-search"
                 className="location-input"
-                placeholder="Enter city, locality, or area (e.g. Adajan, Vesu, City Light)..."
+                placeholder="Search city, locality, or pincode (e.g. Adajan, Vesu, Surat, 395009)..."
                 value={locationQuery}
                 onChange={(e) => setLocationQuery(e.target.value)}
               />
@@ -82,17 +128,19 @@ function HomePage() {
         </div>
       </section>
 
-      {/* Two Category Cards */}
+      {/* Primary Category Cards (Preserving Core Commercial & Room/PG Entrypoints + Full Category Strip) */}
       <section className="categories-section container">
         <div className="section-header">
-          <span className="section-tag">Rental Categories</span>
+          <span className="section-tag">Rental & Sale Categories</span>
           <h2 className="section-title">What type of space are you looking for?</h2>
-          <p className="section-desc">Select a category to browse verified listings tailored to your requirements</p>
+          <p className="section-desc">
+            Select a category to browse verified spaces for rent or purchase across every budget
+          </p>
         </div>
 
         <div className="category-cards-grid">
           {/* Card 1: Find a Commercial Shop */}
-          <div 
+          <div
             className="category-card commercial-card"
             onClick={() => handleCategoryClick(CATEGORIES.COMMERCIAL)}
             role="button"
@@ -110,19 +158,19 @@ function HomePage() {
                   <path d="M7 12h5" />
                 </svg>
               </div>
-              <span className="category-badge shop-badge">Commercial</span>
+              <span className="category-badge shop-badge">Commercial • Rent / Buy</span>
             </div>
 
             <div className="card-body">
               <h3 className="card-title">Find a Commercial Shop</h3>
               <p className="card-description">
-                Explore retail shops, showrooms, boutique stores, clinics, and offices across Adajan, Vesu, and City Light.
+                Explore retail shops, showrooms, boutique stores, clinics, and offices available for rent or sale.
               </p>
             </div>
 
             <div className="card-footer">
               <span className="card-action-link">
-                Browse Commercial Shops ({properties.filter(p => p.category === CATEGORIES.COMMERCIAL).length})
+                Browse Commercial Shops ({countForCategory(CATEGORIES.COMMERCIAL)})
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                   <line x1="5" y1="12" x2="19" y2="12" />
                   <polyline points="12 5 19 12 12 19" />
@@ -132,12 +180,14 @@ function HomePage() {
           </div>
 
           {/* Card 2: Find a Room / PG */}
-          <div 
+          <div
             className="category-card room-card"
-            onClick={() => handleCategoryClick(CATEGORIES.RESIDENTIAL)}
+            onClick={() => handleCategoryClick(CATEGORIES.PG_HOSTEL, TRANSACTION_TYPES.RENT)}
             role="button"
             tabIndex={0}
-            onKeyDown={(e) => e.key === 'Enter' && handleCategoryClick(CATEGORIES.RESIDENTIAL)}
+            onKeyDown={(e) =>
+              e.key === 'Enter' && handleCategoryClick(CATEGORIES.PG_HOSTEL, TRANSACTION_TYPES.RENT)
+            }
             id="category-room-pg"
           >
             <div className="card-top">
@@ -149,7 +199,7 @@ function HomePage() {
                   <path d="M6 8v9" />
                 </svg>
               </div>
-              <span className="category-badge room-badge">Residential</span>
+              <span className="category-badge room-badge">Residential • Rent Only (PG)</span>
             </div>
 
             <div className="card-body">
@@ -161,7 +211,7 @@ function HomePage() {
 
             <div className="card-footer">
               <span className="card-action-link">
-                Browse Residential Rooms & PGs ({properties.filter(p => p.category === CATEGORIES.RESIDENTIAL).length})
+                Browse Rooms & PGs ({countForCategory(CATEGORIES.ROOM) + countForCategory(CATEGORIES.PG_HOSTEL)})
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                   <line x1="5" y1="12" x2="19" y2="12" />
                   <polyline points="12 5 19 12 12 19" />
@@ -169,6 +219,29 @@ function HomePage() {
               </span>
             </div>
           </div>
+        </div>
+
+        {/* All 5 Marketplace Categories Strip */}
+        <div className="all-categories-strip" aria-label="Browse all five property categories">
+          {ALL_CATEGORIES.map((category) => {
+            const isRentalOnly = RENTAL_ONLY_CATEGORIES.includes(category);
+            const disabledForBuy = intent === TRANSACTION_TYPES.SALE && isRentalOnly;
+            return (
+              <button
+                key={category}
+                type="button"
+                className={`category-chip-card ${disabledForBuy ? 'chip-disabled' : ''}`}
+                disabled={disabledForBuy}
+                onClick={() => handleCategoryClick(category)}
+                title={disabledForBuy ? 'PG / Hostel is available for rent only' : `Browse ${category}`}
+              >
+                <span className="chip-cat-name">{category}</span>
+                <span className="chip-cat-meta">
+                  {disabledForBuy ? 'Rent Only' : `${countForCategory(category)} listings`}
+                </span>
+              </button>
+            );
+          })}
         </div>
       </section>
 
@@ -178,22 +251,22 @@ function HomePage() {
           <div className="preview-item">
             <div className="preview-icon">📍</div>
             <div className="preview-text">
-              <h4>Location-Based Search</h4>
-              <p>Filter properties by your preferred area like Adajan, Vesu, or City Light</p>
+              <h4>City, Locality & Pincode Search</h4>
+              <p>Filter properties by city, neighborhood, full address, or 6-digit pincode</p>
             </div>
           </div>
           <div className="preview-item">
             <div className="preview-icon">💰</div>
             <div className="preview-text">
-              <h4>Budget Filter</h4>
-              <p>Find spaces matching your exact monthly rent budget from ₹4,500 to ₹18,000</p>
+              <h4>Rent & Purchase Budgets</h4>
+              <p>Switch seamlessly between monthly rent budgets and property purchase prices</p>
             </div>
           </div>
           <div className="preview-item">
-            <div className="preview-icon">📞</div>
+            <div className="preview-icon">📅</div>
             <div className="preview-text">
-              <h4>Direct Owner Contact</h4>
-              <p>Connect with property owners directly with verified contact numbers</p>
+              <h4>Verified Visit Requests</h4>
+              <p>Save favorites, book on-site visits, and track owner confirmations in real time</p>
             </div>
           </div>
         </div>

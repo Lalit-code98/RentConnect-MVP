@@ -1,134 +1,151 @@
-import React, { useState } from 'react';
-import { NavLink, Link, useNavigate } from 'react-router-dom';
+import React, { useState, useEffect, useRef } from 'react';
+import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { useLanguage } from '../context/LanguageContext';
+import { SUPPORTED_LANGUAGES } from '../utils/languageUtils';
+import {
+  BrandMarkIcon,
+  GlobeIcon,
+  SunIcon,
+  MoonIcon,
+  MenuIcon,
+  CloseIcon,
+  ChevronDownIcon,
+  UserIcon,
+  LogOutIcon,
+  HeartIcon,
+  CalendarIcon,
+  BuildingIcon,
+} from './Icons';
 import './Navbar.css';
 
 function Navbar() {
-  const { isAuthenticated, user, profile, logout } = useAuth();
-  const { isDark, toggleTheme } = useTheme();
-  const { language, languages, setLanguage, t } = useLanguage();
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const { user, profile, logout } = useAuth();
+  const { theme, toggleTheme } = useTheme();
+  const { language, setLanguage, t } = useLanguage();
   const navigate = useNavigate();
 
-  const closeMenu = () => setMobileMenuOpen(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const accountRef = useRef(null);
+
+  const displayName =
+    profile?.fullName ||
+    user?.displayName ||
+    user?.email?.split('@')[0] ||
+    t('common.ownerFallback');
+
+  const initials = displayName
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() || '')
+    .join('') || 'RC';
+
+  const closeAllMenus = () => {
+    setMobileMenuOpen(false);
+    setAccountOpen(false);
+  };
+
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setAccountOpen(false);
+        setMobileMenuOpen(false);
+      }
+    };
+
+    const handleClickOutside = (e) => {
+      if (accountRef.current && !accountRef.current.contains(e.target)) {
+        setAccountOpen(false);
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, []);
 
   const handleLogout = async () => {
-    closeMenu();
+    closeAllMenus();
     await logout();
     navigate('/');
   };
 
-  const displayName = profile?.fullName || user?.displayName || user?.email?.split('@')[0] || 'Account';
-
   return (
-    <header className="navbar">
-      <div className="container navbar-container">
-        <Link to="/" className="navbar-logo" aria-label={t('nav.homeAria')} onClick={closeMenu}>
-          <div className="logo-badge">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
-              <polyline points="9 22 9 12 15 12 15 22" />
-            </svg>
-          </div>
-          <span className="logo-title brand-name" dir="ltr">
-            Rent<span className="logo-accent">Connect</span>
+    <header className="navbar-wrapper">
+      <div className="navbar-inner">
+        <Link
+          to="/"
+          className="navbar-brand"
+          aria-label={t('nav.homeAria')}
+          onClick={closeAllMenus}
+        >
+          <span className="brand-mark-box" aria-hidden="true">
+            <BrandMarkIcon size={24} />
           </span>
+          <span className="brand-wordmark brand-name">RentConnect</span>
         </Link>
 
-        <nav className={`navbar-links ${mobileMenuOpen ? 'menu-open' : ''}`} aria-label={t('nav.navAria')}>
+        <nav className="navbar-links" aria-label={t('nav.navAria')}>
           <NavLink
             to="/"
-            className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
-            onClick={closeMenu}
             end
+            className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}
+            onClick={closeAllMenus}
           >
             {t('nav.home')}
           </NavLink>
           <NavLink
             to="/properties"
-            className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
-            onClick={closeMenu}
+            className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}
+            onClick={closeAllMenus}
           >
             {t('nav.findProperty')}
           </NavLink>
 
-          {isAuthenticated ? (
+          {user && (
             <>
               <NavLink
                 to="/favorites"
-                className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
-                onClick={closeMenu}
+                className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}
+                onClick={closeAllMenus}
               >
                 {t('nav.saved')}
               </NavLink>
               <NavLink
                 to="/my-visits"
-                className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
-                onClick={closeMenu}
+                className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}
+                onClick={closeAllMenus}
               >
                 {t('nav.visits')}
               </NavLink>
               <NavLink
                 to="/dashboard"
-                className={({ isActive }) => `nav-link nav-cta-link ${isActive ? 'active' : ''}`}
-                onClick={closeMenu}
+                className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}
+                onClick={closeAllMenus}
               >
                 {t('nav.dashboard')}
               </NavLink>
-              <NavLink
-                to="/profile"
-                className={({ isActive }) => `nav-user-pill ${isActive ? 'active' : ''}`}
-                onClick={closeMenu}
-                title={t('nav.viewEditProfileTitle')}
-              >
-                <span className="nav-avatar">{displayName.charAt(0).toUpperCase()}</span>
-                <span className="nav-username">{displayName}</span>
-              </NavLink>
-              <button
-                type="button"
-                className="nav-logout-btn"
-                onClick={handleLogout}
-                id="nav-logout-btn"
-              >
-                {t('nav.logout')}
-              </button>
             </>
-          ) : (
-            <div className="nav-auth-group">
-              <NavLink
-                to="/login"
-                className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
-                onClick={closeMenu}
-                id="nav-login-link"
-              >
-                {t('nav.logIn')}
-              </NavLink>
-              <Link
-                to="/signup"
-                className="nav-signup-btn"
-                onClick={closeMenu}
-                id="nav-signup-link"
-              >
-                {t('nav.signUp')}
-              </Link>
-            </div>
           )}
         </nav>
 
-        <div className="navbar-actions">
-          <div className="language-selector-wrap">
-            <span className="language-globe-icon" aria-hidden="true">🌐</span>
+        <div className="navbar-utilities">
+          <div className="lang-select-wrap">
+            <GlobeIcon size={15} className="lang-globe-icon" />
             <select
               id="language-selector"
-              className="language-select"
+              className="lang-select"
+              aria-label={t('nav.selectLanguageAria')}
               value={language}
               onChange={(e) => setLanguage(e.target.value)}
-              aria-label={t('nav.selectLanguageAria')}
-              title={t('nav.languageLabel')}
             >
-              {languages.map((lang) => (
+              {SUPPORTED_LANGUAGES.map((lang) => (
                 <option key={lang.code} value={lang.code}>
                   {lang.nativeName}
                 </option>
@@ -137,47 +154,225 @@ function Navbar() {
           </div>
 
           <button
-            type="button"
             id="theme-toggle-btn"
-            className="theme-toggle-btn"
+            type="button"
+            className="icon-utility-btn"
             onClick={toggleTheme}
-            aria-pressed={isDark}
-            aria-label={isDark ? t('nav.themeToLight') : t('nav.themeToDark')}
-            title={isDark ? t('nav.themeToLight') : t('nav.themeToDark')}
+            aria-label={theme === 'dark' ? t('nav.themeToLight') : t('nav.themeToDark')}
+            title={theme === 'dark' ? t('nav.themeToLight') : t('nav.themeToDark')}
           >
-            {isDark ? (
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <circle cx="12" cy="12" r="5" />
-                <line x1="12" y1="1" x2="12" y2="3" />
-                <line x1="12" y1="21" x2="12" y2="23" />
-                <line x1="4.22" y1="4.22" x2="5.64" y2="5.64" />
-                <line x1="18.36" y1="18.36" x2="19.78" y2="19.78" />
-                <line x1="1" y1="12" x2="3" y2="12" />
-                <line x1="21" y1="12" x2="23" y2="12" />
-                <line x1="4.22" y1="19.78" x2="5.64" y2="18.36" />
-                <line x1="18.36" y1="5.64" x2="19.78" y2="4.22" />
-              </svg>
-            ) : (
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
-              </svg>
-            )}
-            <span className="theme-toggle-label">
-              {isDark ? t('nav.themeLightShort') : t('nav.themeDarkShort')}
-            </span>
+            {theme === 'dark' ? <SunIcon size={17} /> : <MoonIcon size={17} />}
           </button>
+
+          {user ? (
+            <div className="account-menu-wrap desktop-only" ref={accountRef}>
+              <button
+                type="button"
+                className="account-trigger-btn"
+                aria-expanded={accountOpen}
+                aria-haspopup="menu"
+                onClick={() => setAccountOpen((prev) => !prev)}
+                title={t('nav.viewEditProfileTitle')}
+              >
+                {profile?.profileImage || user?.photoURL ? (
+                  <img
+                    src={profile?.profileImage || user?.photoURL}
+                    alt={displayName}
+                    className="account-avatar-img"
+                  />
+                ) : (
+                  <span className="account-initials">{initials}</span>
+                )}
+                <span className="account-name-text">{displayName}</span>
+                <ChevronDownIcon size={15} />
+              </button>
+
+              {accountOpen && (
+                <div className="account-dropdown" role="menu">
+                  <div className="account-dropdown-header">
+                    <span className="account-dropdown-name">{displayName}</span>
+                    {user?.email && (
+                      <span className="account-dropdown-email ltr-isolate">{user.email}</span>
+                    )}
+                  </div>
+
+                  <Link
+                    to="/profile"
+                    role="menuitem"
+                    className="account-dropdown-item"
+                    onClick={closeAllMenus}
+                  >
+                    <UserIcon size={15} />
+                    <span>{t('nav.profileMenu')}</span>
+                  </Link>
+                  <Link
+                    to="/favorites"
+                    role="menuitem"
+                    className="account-dropdown-item"
+                    onClick={closeAllMenus}
+                  >
+                    <HeartIcon size={15} />
+                    <span>{t('nav.saved')}</span>
+                  </Link>
+                  <Link
+                    to="/my-visits"
+                    role="menuitem"
+                    className="account-dropdown-item"
+                    onClick={closeAllMenus}
+                  >
+                    <CalendarIcon size={15} />
+                    <span>{t('nav.visits')}</span>
+                  </Link>
+                  <Link
+                    to="/dashboard"
+                    role="menuitem"
+                    className="account-dropdown-item"
+                    onClick={closeAllMenus}
+                  >
+                    <BuildingIcon size={15} />
+                    <span>{t('nav.dashboard')}</span>
+                  </Link>
+
+                  <div className="account-dropdown-divider" />
+
+                  <button
+                    id="nav-logout-btn"
+                    type="button"
+                    role="menuitem"
+                    className="account-dropdown-item account-logout-item"
+                    onClick={handleLogout}
+                  >
+                    <LogOutIcon size={15} />
+                    <span>{t('nav.logout')}</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="auth-nav-actions desktop-only">
+              <Link
+                id="nav-login-link"
+                to="/login"
+                className="ee-btn ee-btn-ghost nav-auth-btn"
+                onClick={closeAllMenus}
+              >
+                {t('nav.logIn')}
+              </Link>
+              <Link
+                id="nav-signup-link"
+                to="/signup"
+                className="ee-btn ee-btn-primary nav-auth-btn"
+                onClick={closeAllMenus}
+              >
+                {t('nav.signUp')}
+              </Link>
+            </div>
+          )}
 
           <button
             type="button"
             className="mobile-menu-toggle"
-            onClick={() => setMobileMenuOpen((prev) => !prev)}
-            aria-expanded={mobileMenuOpen}
             aria-label={t('nav.toggleMenuAria')}
+            aria-expanded={mobileMenuOpen}
+            onClick={() => setMobileMenuOpen((prev) => !prev)}
           >
-            {mobileMenuOpen ? '✕' : '☰'}
+            {mobileMenuOpen ? <CloseIcon size={20} /> : <MenuIcon size={20} />}
           </button>
         </div>
       </div>
+
+      {mobileMenuOpen && (
+        <div className="mobile-drawer" role="navigation" aria-label={t('nav.navAria')}>
+          <div className="mobile-drawer-links">
+            <NavLink
+              to="/"
+              end
+              className={({ isActive }) => `mobile-nav-link${isActive ? ' active' : ''}`}
+              onClick={closeAllMenus}
+            >
+              {t('nav.home')}
+            </NavLink>
+            <NavLink
+              to="/properties"
+              className={({ isActive }) => `mobile-nav-link${isActive ? ' active' : ''}`}
+              onClick={closeAllMenus}
+            >
+              {t('nav.findProperty')}
+            </NavLink>
+
+            {user ? (
+              <>
+                <NavLink
+                  to="/favorites"
+                  className={({ isActive }) => `mobile-nav-link${isActive ? ' active' : ''}`}
+                  onClick={closeAllMenus}
+                >
+                  {t('nav.saved')}
+                </NavLink>
+                <NavLink
+                  to="/my-visits"
+                  className={({ isActive }) => `mobile-nav-link${isActive ? ' active' : ''}`}
+                  onClick={closeAllMenus}
+                >
+                  {t('nav.visits')}
+                </NavLink>
+                <NavLink
+                  to="/dashboard"
+                  className={({ isActive }) => `mobile-nav-link${isActive ? ' active' : ''}`}
+                  onClick={closeAllMenus}
+                >
+                  {t('nav.dashboard')}
+                </NavLink>
+                <NavLink
+                  to="/profile"
+                  className={({ isActive }) => `mobile-nav-link${isActive ? ' active' : ''}`}
+                  onClick={closeAllMenus}
+                >
+                  {t('nav.profileMenu')}
+                </NavLink>
+              </>
+            ) : (
+              <div className="mobile-auth-grid">
+                <Link
+                  to="/login"
+                  className="ee-btn ee-btn-secondary"
+                  onClick={closeAllMenus}
+                >
+                  {t('nav.logIn')}
+                </Link>
+                <Link
+                  to="/signup"
+                  className="ee-btn ee-btn-primary"
+                  onClick={closeAllMenus}
+                >
+                  {t('nav.signUp')}
+                </Link>
+              </div>
+            )}
+          </div>
+
+          {user && (
+            <div className="mobile-drawer-footer">
+              <div className="mobile-user-meta">
+                <span className="account-initials">{initials}</span>
+                <div>
+                  <div className="mobile-user-name">{displayName}</div>
+                  {user?.email && <div className="mobile-user-email ltr-isolate">{user.email}</div>}
+                </div>
+              </div>
+              <button
+                id="nav-logout-btn-mobile"
+                type="button"
+                className="ee-btn ee-btn-secondary mobile-logout-btn"
+                onClick={handleLogout}
+              >
+                <LogOutIcon size={16} />
+                <span>{t('nav.logout')}</span>
+              </button>
+            </div>
+          )}
+        </div>
+      )}
     </header>
   );
 }

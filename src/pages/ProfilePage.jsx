@@ -1,116 +1,129 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext';
-import { useLanguage } from '../context/LanguageContext';
-import { getUserRoleLabel, localizeStorageError } from '../utils/languageUtils';
 import { USER_ROLES } from '../constants/propertyConstants';
 import {
+  getStorageStatus,
+  validateImageFile,
   uploadProfileImage,
   deletePropertyImageByPath,
-  validateImageFile,
   MAX_PROFILE_IMAGE_BYTES,
-  getStorageStatus,
 } from '../services/storageService';
-import './AuthPages.css';
+import { isValidPhoneNumber } from '../services/visitService';
+import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
+import {
+  getUserRoleLabel,
+  getUserRoleDescription,
+  localizeStorageError,
+} from '../utils/languageUtils';
+import { LockIcon, AlertIcon, CheckCircleIcon, LogOutIcon } from '../components/Icons';
 import './ProfilePage.css';
 
-function ProfileFormContent({ user, profile, updateProfile, logout }) {
-  const navigate = useNavigate();
+function ProfilePage() {
+  const { user, profile, updateProfile, logout } = useAuth();
   const { t } = useLanguage();
+  const navigate = useNavigate();
+  const fileInputRef = useRef(null);
 
   const [fullName, setFullName] = useState(
     () => profile?.fullName || user?.displayName || ''
   );
   const [phoneNumber, setPhoneNumber] = useState(() => profile?.phoneNumber || '');
   const [role, setRole] = useState(() => profile?.role || 'renter');
-  const [profileImage, setProfileImage] = useState(() => profile?.profileImage || '');
-  const [profileImagePath, setProfileImagePath] = useState(() => profile?.profileImagePath || '');
-  const [photoBusy, setPhotoBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
   const [saving, setSaving] = useState(false);
-  const [statusMsg, setStatusMsg] = useState({ type: '', text: '' });
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
 
   const storageStatus = getStorageStatus();
+  const currentPhoto = profile?.profileImage || user?.photoURL || '';
 
-  const handlePhotoUpload = async (e) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file || !user?.uid) return;
+  const initials = (fullName || user?.email || 'RC')
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() || '')
+    .join('');
 
-    setStatusMsg({ type: '', text: '' });
-    const validation = validateImageFile(file, MAX_PROFILE_IMAGE_BYTES);
-    if (!validation.valid) {
-      setStatusMsg({ type: 'error', text: validation.error });
-      return;
-    }
-
-    setPhotoBusy(true);
-    try {
-      const uploaded = await uploadProfileImage({ file, uid: user.uid });
-      const oldPath = profileImagePath;
-
-      await updateProfile({
-        profileImage: uploaded.url,
-        profileImagePath: uploaded.path,
-      });
-
-      if (oldPath && oldPath !== uploaded.path) {
-        await deletePropertyImageByPath(oldPath, user.uid).catch(() => {});
-      }
-
-      setProfileImage(uploaded.url);
-      setProfileImagePath(uploaded.path);
-      setStatusMsg({ type: 'success', text: t('profile.avatarUploaded') });
-    } catch (err) {
-      setStatusMsg({ type: 'error', text: localizeStorageError(err, t) || t('profile.errUploadFailed') });
-    } finally {
-      setPhotoBusy(false);
-    }
-  };
-
-  const handleRemovePhoto = async () => {
-    if (!user?.uid) return;
-    setPhotoBusy(true);
-    setStatusMsg({ type: '', text: '' });
-    const oldPath = profileImagePath;
-
-    try {
-      await updateProfile({ profileImage: '', profileImagePath: '' });
-      if (oldPath) {
-        await deletePropertyImageByPath(oldPath, user.uid).catch(() => {});
-      }
-      setProfileImage('');
-      setProfileImagePath('');
-      setStatusMsg({ type: 'success', text: t('profile.avatarRemoved') });
-    } catch (err) {
-      setStatusMsg({ type: 'error', text: err.message || t('profile.errRemoveFailed') });
-    } finally {
-      setPhotoBusy(false);
-    }
-  };
-
-  const handleSave = async (e) => {
+  const handleSaveProfile = async (e) => {
     e.preventDefault();
-    setStatusMsg({ type: '', text: '' });
+    setError('');
+    setSuccess('');
 
     if (!fullName.trim() || fullName.trim().length < 2) {
-      setStatusMsg({ type: 'error', text: t('profile.errNameMin') });
+      setError(t('profile.errNameMin'));
       return;
     }
 
-    const digits = phoneNumber.replace(/[^0-9]/g, '');
-    if (phoneNumber.trim() && digits.length < 10) {
-      setStatusMsg({ type: 'error', text: t('profile.errPhoneInvalid') });
+    if (phoneNumber.trim() && !isValidPhoneNumber(phoneNumber)) {
+      setError(t('profile.errPhoneInvalid'));
       return;
     }
 
     setSaving(true);
     try {
-      await updateProfile({ fullName, phoneNumber, role });
-      setStatusMsg({ type: 'success', text: t('profile.saveSuccess') });
+      await updateProfile({
+        fullName: fullName.trim(),
+        phoneNumber: phoneNumber.trim(),
+        role,
+      });
+      setSuccess(t('profile.saveSuccess'));
     } catch (err) {
-      setStatusMsg({ type: 'error', text: err.message || t('profile.errSaveFailed') });
+      setError(err.message || t('profile.errSaveFailed'));
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handlePhotoChange = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file || !user) return;
+    setError('');
+    setSuccess('');
+
+    const check = validateImageFile(file, MAX_PROFILE_IMAGE_BYTES);
+    if (!check.valid) {
+      setError(check.error);
+      return;
+    }
+
+    setUploadingPhoto(true);
+    try {
+      const uploaded = await uploadProfileImage({ file, uid: user.uid });
+      await updateProfile({
+        profileImage: uploaded.url,
+        profileImagePath: uploaded.path,
+      });
+      if (profile?.profileImagePath && profile.profileImagePath !== uploaded.path) {
+        await Promise.allSettled([deletePropertyImageByPath(profile.profileImagePath, user.uid)]);
+      }
+      setSuccess(t('profile.avatarUploaded'));
+    } catch (err) {
+      setError(localizeStorageError(err, t));
+    } finally {
+      setUploadingPhoto(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleRemovePhoto = async () => {
+    setError('');
+    setSuccess('');
+    setUploadingPhoto(true);
+    try {
+      const previousPath = profile?.profileImagePath;
+      await updateProfile({
+        profileImage: '',
+        profileImagePath: '',
+      });
+      if (previousPath) {
+        await Promise.allSettled([deletePropertyImageByPath(previousPath, user.uid)]);
+      }
+      setSuccess(t('profile.avatarRemoved'));
+    } catch (err) {
+      setError(err.message || t('profile.errRemoveFailed'));
+    } finally {
+      setUploadingPhoto(false);
     }
   };
 
@@ -119,150 +132,161 @@ function ProfileFormContent({ user, profile, updateProfile, logout }) {
     navigate('/');
   };
 
-  const displayInitial = (fullName || user?.email || 'U').charAt(0).toUpperCase();
-
   return (
-    <div className="container profile-page">
-      <div className="profile-card">
-        <div className="profile-header">
-          <div className="profile-identity">
-            <div className="profile-avatar" aria-hidden="true">
-              {profileImage ? (
-                <img src={profileImage} alt={fullName || 'Profile'} />
-              ) : (
-                displayInitial
+    <div className="profile-page">
+      <div className="ee-container">
+        <div className="profile-shell">
+          <div className="profile-card">
+            <div className="profile-top-bar">
+              <div className="profile-identity">
+                <div className="profile-avatar-box">
+                  {currentPhoto ? (
+                    <img src={currentPhoto} alt={fullName || t('profile.myAccountFallback')} />
+                  ) : (
+                    <span>{initials || 'RC'}</span>
+                  )}
+                </div>
+
+                <div>
+                  <span className="eyebrow-label">{t('profile.memberRoleBadge')}</span>
+                  <h1 className="editorial-heading">
+                    {fullName || t('profile.myAccountFallback')}
+                  </h1>
+                  {user?.email && <p className="profile-email ltr-isolate">{user.email}</p>}
+                </div>
+              </div>
+
+              <button
+                id="profile-logout-btn"
+                type="button"
+                className="ee-btn ee-btn-secondary profile-logout-btn"
+                onClick={handleLogout}
+              >
+                <LogOutIcon size={15} />
+                <span>{t('profile.logoutBtn')}</span>
+              </button>
+            </div>
+
+            <div className="profile-photo-actions">
+              <input
+                id="profile-photo-input"
+                ref={fileInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                className="sr-only-input"
+                onChange={handlePhotoChange}
+              />
+              <button
+                type="button"
+                className="ee-btn ee-btn-secondary"
+                disabled={uploadingPhoto || !storageStatus.isConfigured}
+                title={
+                  storageStatus.isConfigured
+                    ? t('profile.photoTooltipConfigured')
+                    : t('profile.photoTooltipNotConfigured')
+                }
+                onClick={() => fileInputRef.current?.click()}
+              >
+                {uploadingPhoto
+                  ? t('profile.uploadingPhotoBtn')
+                  : currentPhoto
+                  ? t('profile.changePhotoBtn')
+                  : t('profile.uploadPhotoBtn')}
+              </button>
+
+              {currentPhoto && (
+                <button
+                  type="button"
+                  className="ee-btn ee-btn-ghost"
+                  disabled={uploadingPhoto}
+                  onClick={handleRemovePhoto}
+                >
+                  {t('profile.removePhotoBtn')}
+                </button>
               )}
             </div>
-            <div>
-              <h1 className="profile-title">{fullName || t('profile.myAccountFallback')}</h1>
-              <p className="profile-email" dir="ltr">{user?.email}</p>
-              <div className="profile-photo-controls">
-                <label
-                  htmlFor="profile-photo-input"
-                  className="profile-photo-btn"
-                  title={
-                    storageStatus.isConfigured
-                      ? t('profile.photoTooltipConfigured')
-                      : t('profile.photoTooltipNotConfigured')
-                  }
-                >
-                  {photoBusy
-                    ? t('profile.uploadingPhotoBtn')
-                    : profileImage
-                      ? t('profile.changePhotoBtn')
-                      : t('profile.uploadPhotoBtn')}
-                </label>
-                <input
-                  id="profile-photo-input"
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  onChange={handlePhotoUpload}
-                  disabled={photoBusy}
-                  style={{ display: 'none' }}
-                />
-                {profileImage && (
-                  <button
-                    type="button"
-                    className="profile-photo-remove"
-                    onClick={handleRemovePhoto}
-                    disabled={photoBusy}
-                  >
-                    {t('profile.removePhotoBtn')}
-                  </button>
-                )}
+
+            {error && (
+              <div className="profile-alert profile-alert-error" role="alert">
+                <AlertIcon size={16} />
+                <span>{error}</span>
               </div>
-            </div>
-          </div>
+            )}
 
-          <button
-            type="button"
-            className="profile-logout-btn"
-            id="profile-logout-btn"
-            onClick={handleLogout}
-          >
-            {t('profile.logoutBtn')}
-          </button>
-        </div>
+            {success && (
+              <div className="profile-alert profile-alert-success" role="status">
+                <CheckCircleIcon size={16} />
+                <span>{success}</span>
+              </div>
+            )}
 
-        {statusMsg.text && (
-          <div
-            className={`auth-alert ${statusMsg.type === 'error' ? 'auth-alert-error' : 'auth-alert-success'}`}
-            role="status"
-          >
-            <span>{statusMsg.type === 'error' ? '⚠️' : '✅'}</span>
-            <span>{statusMsg.text}</span>
-          </div>
-        )}
+            <form className="profile-form" onSubmit={handleSaveProfile}>
+              <div className="profile-row-2">
+                <div className="profile-field">
+                  <label htmlFor="profile-name">{t('profile.fullNameLabel')}</label>
+                  <input
+                    id="profile-name"
+                    type="text"
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    required
+                  />
+                </div>
 
-        <form className="profile-form" onSubmit={handleSave}>
-          <div className="auth-field">
-            <label htmlFor="profile-name">{t('profile.fullNameLabel')}</label>
-            <input
-              id="profile-name"
-              type="text"
-              value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
-              required
-            />
-          </div>
+                <div className="profile-field">
+                  <label htmlFor="profile-phone">{t('profile.phoneLabel')}</label>
+                  <input
+                    id="profile-phone"
+                    type="tel"
+                    placeholder={t('profile.phonePlaceholder')}
+                    value={phoneNumber}
+                    onChange={(e) => setPhoneNumber(e.target.value)}
+                  />
+                </div>
+              </div>
 
-          <div className="auth-field">
-            <label htmlFor="profile-phone">{t('profile.phoneLabel')}</label>
-            <input
-              id="profile-phone"
-              type="tel"
-              dir="ltr"
-              placeholder={t('profile.phonePlaceholder')}
-              value={phoneNumber}
-              onChange={(e) => setPhoneNumber(e.target.value)}
-            />
-          </div>
+              <div className="profile-field">
+                <label>{t('profile.primaryRoleLabel')}</label>
+                <div className="profile-role-grid">
+                  {USER_ROLES.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className={`profile-role-card${role === item.id ? ' active' : ''}`}
+                      onClick={() => setRole(item.id)}
+                    >
+                      <strong>{getUserRoleLabel(item.id, t)}</strong>
+                      <span>{getUserRoleDescription(item.id, t)}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
 
-          <div className="auth-field">
-            <label>{t('profile.primaryRoleLabel')}</label>
-            <div className="role-selector-grid">
-              {USER_ROLES.map((item) => (
+              <div className="profile-privacy-banner">
+                <LockIcon size={15} className="privacy-lock-icon" />
+                <p>
+                  <strong>{t('profile.privacyNotePrefix')}</strong>{' '}
+                  <strong>{t('profile.privacyNoteStrong')}</strong> {t('profile.privacyNoteBody')}
+                </p>
+              </div>
+
+              <div className="profile-form-footer">
                 <button
-                  key={item.id}
-                  type="button"
-                  className={`role-option-btn ${role === item.id ? 'selected' : ''}`}
-                  onClick={() => setRole(item.id)}
+                  type="submit"
+                  className="ee-btn ee-btn-primary"
+                  disabled={saving}
                 >
-                  {getUserRoleLabel(item.id, t)}
+                  {saving ? t('profile.savingBtn') : t('profile.saveProfileBtn')}
                 </button>
-              ))}
-            </div>
+                <Link to="/dashboard" className="ee-btn ee-btn-ghost">
+                  {t('profile.goToDashboardLink')}
+                </Link>
+              </div>
+            </form>
           </div>
-
-          <p className="profile-note">
-            {t('profile.privacyNotePrefix')} <strong>{t('profile.privacyNoteStrong')}</strong>{' '}
-            {t('profile.privacyNoteBody')}
-          </p>
-
-          <div className="profile-actions">
-            <button type="submit" className="profile-save-btn" disabled={saving}>
-              {saving ? t('profile.savingBtn') : t('profile.saveProfileBtn')}
-            </button>
-            <Link to="/dashboard" className="profile-back-link">
-              {t('profile.goToDashboardLink')} <span className="rtl-flip-icon" aria-hidden="true">→</span>
-            </Link>
-          </div>
-        </form>
+        </div>
       </div>
     </div>
-  );
-}
-
-function ProfilePage() {
-  const { user, profile, updateProfile, logout } = useAuth();
-  return (
-    <ProfileFormContent
-      key={`${user?.uid || 'guest'}-${Boolean(profile)}`}
-      user={user}
-      profile={profile}
-      updateProfile={updateProfile}
-      logout={logout}
-    />
   );
 }
 

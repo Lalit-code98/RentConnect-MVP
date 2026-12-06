@@ -1,13 +1,16 @@
 import React, { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
+import { USER_ROLES } from '../constants/propertyConstants';
+import { isValidPhoneNumber } from '../services/visitService';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import {
-  getUserRoleDescription,
   getUserRoleLabel,
+  getUserRoleDescription,
   localizeAuthError,
 } from '../utils/languageUtils';
-import { USER_ROLES } from '../constants/propertyConstants';
+import { AuthArchitectureIllustration } from '../components/Illustrations';
+import { AlertIcon } from '../components/Icons';
 import './AuthPages.css';
 
 function SignupPage() {
@@ -15,9 +18,8 @@ function SignupPage() {
   const { t } = useLanguage();
   const navigate = useNavigate();
   const location = useLocation();
-  const redirectTo = location.state?.from?.pathname
-    ? `${location.state.from.pathname}${location.state.from.search || ''}`
-    : '/dashboard';
+
+  const redirectTo = location.state?.from || '/';
 
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
@@ -25,196 +27,204 @@ function SignupPage() {
   const [role, setRole] = useState('renter');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [fieldErrors, setFieldErrors] = useState({});
+  const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const [errorMsg, setErrorMsg] = useState('');
-
-  const validate = () => {
-    const errs = {};
-    if (!fullName.trim() || fullName.trim().length < 2) {
-      errs.fullName = t('auth.signupErrName');
-    }
-    if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      errs.email = t('auth.signupErrEmail');
-    }
-    const digits = phoneNumber.replace(/[^0-9]/g, '');
-    if (!phoneNumber.trim() || digits.length < 10) {
-      errs.phoneNumber = t('auth.signupErrPhone');
-    }
-    if (!password || password.length < 6) {
-      errs.password = t('auth.signupErrPassword');
-    }
-    if (password !== confirmPassword) {
-      errs.confirmPassword = t('auth.signupErrConfirm');
-    }
-    setFieldErrors(errs);
-    return Object.keys(errs).length === 0;
-  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setErrorMsg('');
-    if (!validate()) return;
+    setError('');
+
+    if (!fullName.trim() || fullName.trim().length < 2) {
+      setError(t('auth.signupErrName'));
+      return;
+    }
+
+    if (!email.trim() || !email.includes('@')) {
+      setError(t('auth.signupErrEmail'));
+      return;
+    }
+
+    if (phoneNumber.trim() && !isValidPhoneNumber(phoneNumber)) {
+      setError(t('auth.signupErrPhone'));
+      return;
+    }
+
+    if (password.length < 6) {
+      setError(t('auth.signupErrPassword'));
+      return;
+    }
+
+    if (password !== confirmPassword) {
+      setError(t('auth.signupErrConfirm'));
+      return;
+    }
 
     setSubmitting(true);
     try {
       await signup({
-        fullName,
-        email,
-        phoneNumber,
+        fullName: fullName.trim(),
+        email: email.trim(),
         password,
+        phoneNumber: phoneNumber.trim(),
         role,
       });
       navigate(redirectTo, { replace: true });
     } catch (err) {
-      setErrorMsg(localizeAuthError(err, t));
+      setError(localizeAuthError(err, t));
     } finally {
       setSubmitting(false);
     }
   };
 
-  const selectedRoleInfo = USER_ROLES.find((r) => r.id === role);
-
   return (
     <div className="auth-page">
-      <div className="auth-card">
-        <div className="auth-header">
-          <span className="auth-badge">{t('auth.signupBadge')}</span>
-          <h1 className="auth-title">{t('auth.signupTitle')}</h1>
-          <p className="auth-subtitle">
-            {t('auth.signupSubtitle')}
-          </p>
-        </div>
-
-        {!isFirebaseConfigured && (
-          <div className="auth-alert auth-alert-error" role="alert">
-            <span>⚠️</span>
-            <span>{t('auth.firebaseNotConfigured')}</span>
-          </div>
-        )}
-
-        {errorMsg && (
-          <div className="auth-alert auth-alert-error" role="alert" id="signup-error-alert">
-            <span>⚠️</span>
-            <span>{errorMsg}</span>
-          </div>
-        )}
-
-        <form className="auth-form" onSubmit={handleSubmit} noValidate>
-          <div className="auth-field">
-            <label htmlFor="signup-name">{t('auth.fullNameLabel')}</label>
-            <input
-              id="signup-name"
-              type="text"
-              autoComplete="name"
-              placeholder={t('auth.fullNamePlaceholder')}
-              value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
-              className={fieldErrors.fullName ? 'input-invalid' : ''}
-              required
-            />
-            {fieldErrors.fullName && <span className="auth-field-error">{fieldErrors.fullName}</span>}
-          </div>
-
-          <div className="auth-field">
-            <label htmlFor="signup-email">{t('auth.emailLabel')}</label>
-            <input
-              id="signup-email"
-              type="email"
-              dir="ltr"
-              autoComplete="email"
-              placeholder={t('auth.emailPlaceholder')}
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className={fieldErrors.email ? 'input-invalid' : ''}
-              required
-            />
-            {fieldErrors.email && <span className="auth-field-error">{fieldErrors.email}</span>}
-          </div>
-
-          <div className="auth-field">
-            <label htmlFor="signup-phone">{t('auth.phoneLabelPrefix')}</label>
-            <input
-              id="signup-phone"
-              type="tel"
-              dir="ltr"
-              autoComplete="tel"
-              placeholder={t('auth.phonePlaceholder')}
-              value={phoneNumber}
-              onChange={(e) => setPhoneNumber(e.target.value)}
-              className={fieldErrors.phoneNumber ? 'input-invalid' : ''}
-              required
-            />
-            {fieldErrors.phoneNumber && <span className="auth-field-error">{fieldErrors.phoneNumber}</span>}
-          </div>
-
-          <div className="auth-field">
-            <label>{t('auth.primaryPurposeLabel')}</label>
-            <div className="role-selector-grid" role="radiogroup" aria-label={t('auth.accountRoleAria')}>
-              {USER_ROLES.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  className={`role-option-btn ${role === item.id ? 'selected' : ''}`}
-                  onClick={() => setRole(item.id)}
-                  aria-pressed={role === item.id}
-                >
-                  {getUserRoleLabel(item.id, t)}
-                </button>
-              ))}
+      <div className="ee-container">
+        <div className="auth-split-shell auth-signup-shell">
+          <div className="auth-editorial-panel">
+            <div>
+              <span className="auth-editorial-eyebrow">{t('auth.editorialEyebrow')}</span>
+              <h2>{t('auth.editorialHeadline')}</h2>
+              <p>{t('auth.editorialDesc')}</p>
             </div>
-            {selectedRoleInfo && (
-              <p className="role-helper-note">{getUserRoleDescription(selectedRoleInfo.id, t)}</p>
+            <div className="auth-art-wrap">
+              <AuthArchitectureIllustration />
+            </div>
+          </div>
+
+          <div className="auth-card">
+            <div className="auth-header">
+              <span className="auth-badge">{t('auth.signupBadge')}</span>
+              <h1 className="editorial-heading">{t('auth.signupTitle')}</h1>
+              <p>{t('auth.signupSubtitle')}</p>
+            </div>
+
+            {!isFirebaseConfigured && (
+              <div className="auth-warning-banner" role="status">
+                <AlertIcon size={16} />
+                <span>{t('auth.firebaseNotConfigured')}</span>
+              </div>
             )}
-          </div>
 
-          <div className="auth-field">
-            <label htmlFor="signup-password">{t('auth.passwordLabel')}</label>
-            <input
-              id="signup-password"
-              type="password"
-              autoComplete="new-password"
-              placeholder={t('auth.passwordMinPlaceholder')}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className={fieldErrors.password ? 'input-invalid' : ''}
-              required
-            />
-            {fieldErrors.password && <span className="auth-field-error">{fieldErrors.password}</span>}
-          </div>
-
-          <div className="auth-field">
-            <label htmlFor="signup-confirm-password">{t('auth.confirmPasswordLabel')}</label>
-            <input
-              id="signup-confirm-password"
-              type="password"
-              autoComplete="new-password"
-              placeholder={t('auth.confirmPasswordPlaceholder')}
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              className={fieldErrors.confirmPassword ? 'input-invalid' : ''}
-              required
-            />
-            {fieldErrors.confirmPassword && (
-              <span className="auth-field-error">{fieldErrors.confirmPassword}</span>
+            {error && (
+              <div id="signup-error-alert" className="auth-error-alert" role="alert">
+                <AlertIcon size={16} />
+                <span>{error}</span>
+              </div>
             )}
+
+            <form className="auth-form" onSubmit={handleSubmit}>
+              <div className="auth-field">
+                <label htmlFor="signup-name">{t('auth.fullNameLabel')}</label>
+                <input
+                  id="signup-name"
+                  type="text"
+                  autoComplete="name"
+                  placeholder={t('auth.fullNamePlaceholder')}
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  required
+                />
+              </div>
+
+              <div className="auth-field">
+                <label htmlFor="signup-email">{t('auth.emailLabel')}</label>
+                <input
+                  id="signup-email"
+                  type="email"
+                  autoComplete="email"
+                  placeholder={t('auth.emailPlaceholder')}
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  required
+                />
+              </div>
+
+              <div className="auth-field">
+                <label htmlFor="signup-phone">
+                  {t('auth.phoneLabelPrefix')} <span>{t('auth.phoneOptionalNote')}</span>
+                </label>
+                <input
+                  id="signup-phone"
+                  type="tel"
+                  autoComplete="tel"
+                  placeholder={t('auth.phonePlaceholder')}
+                  value={phoneNumber}
+                  onChange={(e) => setPhoneNumber(e.target.value)}
+                />
+              </div>
+
+              <div className="auth-field">
+                <label>{t('auth.primaryPurposeLabel')}</label>
+                <div
+                  className="role-selector-grid"
+                  role="radiogroup"
+                  aria-label={t('auth.accountRoleAria')}
+                >
+                  {USER_ROLES.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className={`role-choice-card${role === item.id ? ' active' : ''}`}
+                      onClick={() => setRole(item.id)}
+                      role="radio"
+                      aria-checked={role === item.id}
+                    >
+                      <strong>{getUserRoleLabel(item.id, t)}</strong>
+                      <span>{getUserRoleDescription(item.id, t)}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="auth-row-2">
+                <div className="auth-field">
+                  <label htmlFor="signup-password">{t('auth.passwordLabel')}</label>
+                  <input
+                    id="signup-password"
+                    type="password"
+                    autoComplete="new-password"
+                    placeholder={t('auth.passwordMinPlaceholder')}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    required
+                  />
+                </div>
+
+                <div className="auth-field">
+                  <label htmlFor="signup-confirm-password">
+                    {t('auth.confirmPasswordLabel')}
+                  </label>
+                  <input
+                    id="signup-confirm-password"
+                    type="password"
+                    autoComplete="new-password"
+                    placeholder={t('auth.confirmPasswordPlaceholder')}
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    required
+                  />
+                </div>
+              </div>
+
+              <button
+                id="signup-submit-btn"
+                type="submit"
+                className="ee-btn ee-btn-primary auth-submit-btn"
+                disabled={submitting}
+              >
+                {submitting ? t('auth.creatingBtn') : t('auth.createAccountBtn')}
+              </button>
+            </form>
+
+            <div className="auth-footer-links">
+              <p>
+                {t('auth.haveAccountPrompt')}{' '}
+                <Link to="/login" state={{ from: redirectTo }}>
+                  {t('auth.logInLink')}
+                </Link>
+              </p>
+            </div>
           </div>
-
-          <button
-            type="submit"
-            className="auth-submit-btn"
-            id="signup-submit-btn"
-            disabled={submitting || !isFirebaseConfigured}
-          >
-            {submitting ? t('auth.creatingAccountBtn') : t('auth.createAccountBtn')}
-          </button>
-        </form>
-
-        <div className="auth-footer-switch">
-          {t('auth.haveAccountPrompt')}{' '}
-          <Link to="/login" state={location.state} className="auth-link">
-            {t('auth.logInLink')}
-          </Link>
         </div>
       </div>
     </div>

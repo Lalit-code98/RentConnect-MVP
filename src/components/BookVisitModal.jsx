@@ -1,483 +1,438 @@
 import React, { useState, useEffect } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link } from 'react-router-dom';
+import { TRANSACTION_TYPES } from '../constants/propertyConstants';
+import { normalizeProperty } from '../utils/propertyNormalizer';
 import { useAuth } from '../context/AuthContext';
-import {
-  TRANSACTION_TYPES,
-  formatListingPrice,
-} from '../constants/propertyConstants';
 import { useLanguage } from '../context/LanguageContext';
+import { formatLocalizedListingPrice, getVisitSlotLabel } from '../utils/languageUtils';
 import {
-  formatLocalizedListingPrice,
-  getVisitSlotLabel,
-} from '../utils/languageUtils';
-import {
+  getLocalDateString,
   VISIT_TIME_SLOTS,
+  isValidPhoneNumber,
+  isVisitSlotInPast,
+  validateVisitRequestInput,
   createVisitRequest,
   saveVisitDraft,
   loadVisitDraft,
-  getLocalDateString,
-  computeVisitDate,
-  isVisitSlotInPast,
-  isValidPhoneNumber,
+  clearVisitDraft,
 } from '../services/visitService';
+import {
+  CloseIcon,
+  LockIcon,
+  HomeIcon,
+  CalendarIcon,
+  CheckCircleIcon,
+  AlertIcon,
+} from './Icons';
 import './BookVisitModal.css';
 
-function BookVisitModalContent({ property, onClose, user, profile, isAuthenticated }) {
-  const routerLocation = useLocation();
+function BookVisitModal({ property, isOpen, onClose }) {
+  const { user, profile } = useAuth();
   const { t } = useLanguage();
 
-  // Initialize fields from any offline draft or loaded profile (unmounts cleanly when closed/switched)
-  const [initialDraft] = useState(() => loadVisitDraft(property.id));
-  const [fullName, setFullName] = useState(
-    () => initialDraft?.fullName || profile?.fullName || user?.displayName || ''
-  );
-  const [phoneNumber, setPhoneNumber] = useState(
-    () => initialDraft?.phoneNumber || profile?.phoneNumber || ''
-  );
-  const [visitDate, setVisitDate] = useState(() => initialDraft?.visitDate || '');
-  const [visitTime, setVisitTime] = useState(() => initialDraft?.visitTime || '');
-  const [message, setMessage] = useState(() => initialDraft?.message || '');
+  const normalized = property ? normalizeProperty(property) : null;
+  const propertyId = normalized?.id || '';
 
-  const [errors, setErrors] = useState({});
-  const [submitError, setSubmitError] = useState('');
+  const [visitorName, setVisitorName] = useState(() => {
+    const draft = propertyId ? loadVisitDraft(propertyId) : null;
+    return draft?.visitorName || profile?.fullName || user?.displayName || '';
+  });
+  const [visitorPhone, setVisitorPhone] = useState(() => {
+    const draft = propertyId ? loadVisitDraft(propertyId) : null;
+    return draft?.visitorPhone || profile?.phoneNumber || '';
+  });
+  const [visitDate, setVisitDate] = useState(() => {
+    const draft = propertyId ? loadVisitDraft(propertyId) : null;
+    const today = getLocalDateString();
+    return draft?.visitDate && draft.visitDate >= today ? draft.visitDate : today;
+  });
+  const [visitTime, setVisitTime] = useState(() => {
+    const draft = propertyId ? loadVisitDraft(propertyId) : null;
+    return draft?.visitTime || '';
+  });
+  const [message, setMessage] = useState(() => {
+    const draft = propertyId ? loadVisitDraft(propertyId) : null;
+    return draft?.message || '';
+  });
+  const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const [isSubmitted, setIsSubmitted] = useState(false);
-  const [submittedData, setSubmittedData] = useState(null);
+  const [confirmedRequest, setConfirmedRequest] = useState(null);
 
-  // Persist offline draft as user types (strictly draft recovery, never fake submission)
   useEffect(() => {
-    if (!property?.id || isSubmitted) return;
-    if (fullName || phoneNumber || visitDate || visitTime || message) {
-      saveVisitDraft(property.id, {
-        fullName,
-        phoneNumber,
-        visitDate,
-        visitTime,
-        message,
-      });
-    }
-  }, [property?.id, isSubmitted, fullName, phoneNumber, visitDate, visitTime, message]);
+    const handleKey = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', handleKey);
+    return () => document.removeEventListener('keydown', handleKey);
+  }, [onClose]);
 
-  const {
-    title,
-    location,
-    price,
-    rent,
-    transactionType = TRANSACTION_TYPES.RENT,
-    rentPeriod = 'month',
-    publicOwnerName,
-    ownerName,
-    owner,
-    isLegacy,
-  } = property;
+  if (isOpen === false || !normalized) {
+    return null;
+  }
 
-  const numericPrice = price ?? rent ?? 0;
-  const isSale = transactionType === TRANSACTION_TYPES.SALE;
-  const displayName = publicOwnerName || ownerName || (owner && owner.name) || t('common.ownerFallback');
   const todayStr = getLocalDateString();
-  const isOwnListing = Boolean(user?.uid && property?.ownerId && property.ownerId === user.uid);
+  const isSale = normalized.transactionType === TRANSACTION_TYPES.SALE;
+  const isOwnerOfListing = Boolean(user && normalized.ownerId && user.uid === normalized.ownerId);
 
-  const validateForm = () => {
-    const newErrors = {};
-
-    if (!fullName.trim()) {
-      newErrors.fullName = t('booking.errFullNameRequired');
-    } else if (fullName.trim().length < 2) {
-      newErrors.fullName = t('booking.errFullNameMin');
-    }
-
-    if (!phoneNumber.trim()) {
-      newErrors.phoneNumber = t('booking.errPhoneRequired');
-    } else if (!isValidPhoneNumber(phoneNumber)) {
-      newErrors.phoneNumber = t('booking.errPhoneInvalid');
-    }
-
-    if (!visitDate) {
-      newErrors.visitDate = t('booking.errDateRequired');
-    } else if (visitDate < todayStr) {
-      newErrors.visitDate = t('booking.errDatePast');
-    }
-
-    if (!visitTime) {
-      newErrors.visitTime = t('booking.errTimeRequired');
-    } else if (visitDate && visitDate >= todayStr) {
-      const visitObj = computeVisitDate(visitDate, visitTime);
-      if (!visitObj) {
-        newErrors.visitTime = t('booking.errTimeInvalid');
-      } else if (visitObj.getTime() < Date.now()) {
-        newErrors.visitTime = t('booking.errTimePassed');
-      }
-    }
-
-    setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
+  const handleSaveDraftBeforeAuth = () => {
+    saveVisitDraft(normalized.id, {
+      visitorName,
+      visitorPhone,
+      visitDate,
+      visitTime,
+      message,
+    });
+    onClose();
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setSubmitError('');
+    setError('');
 
-    if (!isAuthenticated || !user?.uid) {
-      setSubmitError(t('booking.errLoginRequired'));
+    if (!user?.uid) {
+      setError(t('booking.errLoginRequired'));
       return;
     }
 
-    if (!validateForm()) {
+    const trimmedName = visitorName.trim();
+    if (!trimmedName) {
+      setError(t('booking.errFullNameRequired'));
+      return;
+    }
+    if (trimmedName.length < 2) {
+      setError(t('booking.errFullNameMin'));
+      return;
+    }
+
+    const trimmedPhone = visitorPhone.trim();
+    if (!trimmedPhone) {
+      setError(t('booking.errPhoneRequired'));
+      return;
+    }
+    if (!isValidPhoneNumber(trimmedPhone)) {
+      setError(t('booking.errPhoneInvalid'));
+      return;
+    }
+
+    if (!visitDate) {
+      setError(t('booking.errDateRequired'));
+      return;
+    }
+    if (visitDate < todayStr) {
+      setError(t('booking.errDatePast'));
+      return;
+    }
+
+    if (!visitTime) {
+      setError(t('booking.errTimeRequired'));
+      return;
+    }
+    if (isVisitSlotInPast(visitDate, visitTime)) {
+      setError(t('booking.errTimePassed'));
+      return;
+    }
+
+    const validation = validateVisitRequestInput({
+      property: normalized,
+      requesterUid: user.uid,
+      requesterName: trimmedName,
+      requesterPhone: trimmedPhone,
+      visitDate,
+      visitTime,
+      message,
+    });
+
+    if (!validation.valid) {
+      setError(validation.error);
       return;
     }
 
     setSubmitting(true);
     try {
-      // Strictly wait for Firestore confirmation before showing success screen
-      const savedRecord = await createVisitRequest({
-        property,
+      const created = await createVisitRequest({
+        property: normalized,
         requesterUid: user.uid,
-        requesterName: fullName,
-        requesterPhone: phoneNumber,
+        requesterName: visitorName.trim(),
+        requesterPhone: visitorPhone.trim(),
         visitDate,
         visitTime,
-        message,
+        message: message.trim(),
       });
-
-      setSubmittedData(savedRecord);
-      setIsSubmitted(true);
+      clearVisitDraft(normalized.id);
+      setConfirmedRequest(created);
     } catch (err) {
-      setSubmitError(err.message || t('booking.errSaveFallback'));
+      setError(err.message || t('booking.errSaveFallback'));
     } finally {
       setSubmitting(false);
     }
   };
 
-  const handleClose = () => {
-    setIsSubmitted(false);
-    setSubmittedData(null);
-    setSubmitError('');
-    setErrors({});
-    setVisitDate('');
-    setVisitTime('');
-    setMessage('');
-    onClose();
-  };
-
   return (
-    <div className="booking-modal-backdrop" onClick={handleClose}>
-      <div
-        className="booking-modal-card"
-        onClick={(e) => e.stopPropagation()}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="booking-modal-title"
-      >
+    <div
+      className="booking-modal-overlay"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="booking-modal-title"
+    >
+      <div className="booking-modal-content" onClick={(e) => e.stopPropagation()}>
         <button
           type="button"
-          className="modal-close-btn"
-          onClick={handleClose}
+          className="booking-close-btn"
+          onClick={onClose}
           aria-label={t('booking.closeAria')}
         >
-          &times;
+          <CloseIcon size={18} />
         </button>
 
-        {!isAuthenticated ? (
-          <div className="confirmation-screen" style={{ paddingTop: '0.5rem' }}>
-            <span className="booking-badge">{t('booking.accountRequiredBadge')}</span>
-            <h2 id="booking-modal-title" className="booking-modal-title">
+        {!user ? (
+          <div className="booking-auth-gate">
+            <span className="booking-pill booking-pill-neutral">
+              <LockIcon size={13} />
+              <span>{t('booking.accountRequiredBadge')}</span>
+            </span>
+            <h2 id="booking-modal-title" className="editorial-heading">
               {t('booking.signInToBookTitle')}
             </h2>
-            <p className="booking-modal-subtitle">
-              {t('booking.signInToBookSubtitle')}
-            </p>
+            <p className="booking-subtitle">{t('booking.signInToBookSubtitle')}</p>
 
-            <div className="property-summary-banner" style={{ width: '100%' }}>
-              <div className="summary-col">
-                <span className="summary-label">{t('booking.propertyLabel')}</span>
-                <strong className="summary-value">{title}</strong>
+            <div className="booking-summary-box">
+              <div>
+                <span>{t('booking.propertyLabel')}</span>
+                <strong>{normalized.title}</strong>
               </div>
-              <div className="summary-col">
-                <span className="summary-label">{isSale ? t('booking.priceLabel') : t('booking.monthlyRentLabel')}</span>
-                <span className="summary-price" dir="ltr">
-                  {formatLocalizedListingPrice(numericPrice, transactionType, rentPeriod, t) ||
-                    formatListingPrice(numericPrice, transactionType, rentPeriod)}
-                </span>
+              <div>
+                <span>{isSale ? t('booking.askingPriceLabel') : t('booking.monthlyRentLabel')}</span>
+                <strong className="tabular-nums ltr-isolate">
+                  {formatLocalizedListingPrice(
+                    normalized.price,
+                    normalized.transactionType,
+                    normalized.rentPeriod,
+                    t
+                  )}
+                </strong>
+              </div>
+              <div>
+                <span>{t('booking.locationLabel')}</span>
+                <strong>{normalized.location}</strong>
+              </div>
+              <div>
+                <span>{t('booking.ownerLabel')}</span>
+                <strong>{normalized.publicOwnerName}</strong>
               </div>
             </div>
 
-            <div style={{ display: 'flex', gap: '0.75rem', width: '100%', flexWrap: 'wrap' }}>
+            <div className="booking-gate-actions">
               <Link
                 to="/login"
-                state={{ from: routerLocation }}
-                className="submit-booking-btn"
-                style={{ flex: 1, textAlign: 'center', textDecoration: 'none' }}
+                className="ee-btn ee-btn-primary"
+                onClick={handleSaveDraftBeforeAuth}
               >
                 {t('booking.logInBtn')}
               </Link>
               <Link
                 to="/signup"
-                state={{ from: routerLocation }}
-                className="return-details-btn"
-                style={{ flex: 1, textAlign: 'center', textDecoration: 'none' }}
+                className="ee-btn ee-btn-secondary"
+                onClick={handleSaveDraftBeforeAuth}
               >
                 {t('booking.createAccountBtn')}
               </Link>
             </div>
           </div>
-        ) : isOwnListing ? (
-          <div className="confirmation-screen" style={{ paddingTop: '0.5rem' }} id="own-listing-booking-guard">
-            <span className="booking-badge">{t('booking.ownPropertyBadge')}</span>
-            <h2 id="booking-modal-title" className="booking-modal-title">
+        ) : isOwnerOfListing ? (
+          <div id="own-listing-booking-guard" className="booking-auth-gate">
+            <span className="booking-pill booking-pill-neutral">
+              <HomeIcon size={13} />
+              <span>{t('booking.ownPropertyBadge')}</span>
+            </span>
+            <h2 id="booking-modal-title" className="editorial-heading">
               {t('booking.ownListingTitle')}
             </h2>
-            <p className="booking-modal-subtitle">
-              {t('booking.ownListingSubtitle')}
-            </p>
-            <div className="confirmation-actions" style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', justifyContent: 'center' }}>
-              <Link to={`/dashboard/edit/${property.id}`} className="submit-booking-btn" style={{ textDecoration: 'none' }} onClick={handleClose}>
+            <p className="booking-subtitle">{t('booking.ownListingSubtitle')}</p>
+            <div className="booking-gate-actions">
+              <Link
+                to={`/dashboard/edit/${normalized.id}`}
+                className="ee-btn ee-btn-primary"
+                onClick={onClose}
+              >
                 {t('booking.editListingBtn')}
               </Link>
-              <button type="button" className="return-details-btn" onClick={handleClose}>
+              <button type="button" className="ee-btn ee-btn-secondary" onClick={onClose}>
                 {t('common.close')}
               </button>
             </div>
           </div>
-        ) : !isSubmitted ? (
-          <>
-            <div className="modal-header-section">
-              <span className="booking-badge">{t('booking.scheduleBadge')}</span>
-              <h2 id="booking-modal-title" className="booking-modal-title">{t('booking.bookVisitTitle')}</h2>
-              <p className="booking-modal-subtitle">
-                {t('booking.bookVisitSubtitle')}
+        ) : confirmedRequest ? (
+          <div id="visit-confirmation-screen" className="booking-confirmation">
+            <div className="confirm-icon-circle">
+              <CheckCircleIcon size={28} />
+            </div>
+            <h2 id="booking-modal-title" className="editorial-heading">
+              {t('booking.confirmHeading')}
+            </h2>
+            <p className="confirm-subtext">
+              {t('booking.confirmSubtextPrefix')} <strong>{normalized.title}</strong>{' '}
+              {t('booking.confirmSubtextMiddle')}{' '}
+              <span className="ltr-isolate">{confirmedRequest.visitDate}</span>{' '}
+              {t('booking.confirmSubtextEnd')}{' '}
+              <span>{getVisitSlotLabel(confirmedRequest.visitTime, t)}</span>.
+            </p>
+
+            <div className="confirm-summary-card">
+              <div>
+                <span>{t('booking.visitScheduleLabel')}</span>
+                <strong className="tabular-nums">
+                  {confirmedRequest.visitDate} · {getVisitSlotLabel(confirmedRequest.visitTime, t)}
+                </strong>
+              </div>
+              <div>
+                <span>{t('booking.visitorLabel')}</span>
+                <strong>
+                  {confirmedRequest.requesterName} ({confirmedRequest.requesterPhone})
+                </strong>
+              </div>
+              <div>
+                <span>{t('booking.propertyOwnerLabel')}</span>
+                <strong>{normalized.publicOwnerName}</strong>
+              </div>
+              {confirmedRequest.message && (
+                <div>
+                  <span>{t('booking.noteLabel')}</span>
+                  <strong>{confirmedRequest.message}</strong>
+                </div>
+              )}
+            </div>
+
+            <div className="confirm-actions">
+              <Link to="/my-visits" className="ee-btn ee-btn-primary" onClick={onClose}>
+                {t('booking.viewMyVisitsBtn')}
+              </Link>
+              <button
+                id="return-to-details-btn"
+                type="button"
+                className="ee-btn ee-btn-secondary"
+                onClick={onClose}
+              >
+                {t('booking.returnToDetailsBtn')}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="booking-form-wrap">
+            <div className="booking-header">
+              <span className="booking-pill">
+                <CalendarIcon size={13} />
+                <span>{t('booking.scheduleBadge')}</span>
+              </span>
+              <h2 id="booking-modal-title" className="editorial-heading">
+                {t('booking.bookVisitTitle')}
+              </h2>
+              <p className="booking-subtitle">
+                {t('booking.bookVisitSubtitle')} <strong>{normalized.title}</strong>
               </p>
             </div>
 
-            <div className="property-summary-banner">
-              <div className="summary-col">
-                <span className="summary-label">{t('booking.propertyLabel')}</span>
-                <strong className="summary-value" title={title}>{title}</strong>
-              </div>
-              <div className="summary-col">
-                <span className="summary-label">{t('booking.locationLabel')}</span>
-                <span className="summary-value">📍 {location}</span>
-              </div>
-              <div className="summary-col">
-                <span className="summary-label">{isSale ? t('booking.askingPriceLabel') : t('booking.monthlyRentLabel')}</span>
-                <span className="summary-price" dir="ltr">
-                  {formatLocalizedListingPrice(numericPrice, transactionType, rentPeriod, t)}
-                </span>
-              </div>
-              <div className="summary-col">
-                <span className="summary-label">{t('booking.ownerLabel')}</span>
-                <span className="summary-value">👤 {displayName}</span>
-              </div>
-            </div>
-
-            {submitError && (
-              <div className="validation-error-box" style={{ marginBottom: '1rem' }} role="alert">
-                <span>⚠️</span>
-                <span>{submitError}</span>
-              </div>
-            )}
-
-            {isLegacy && (
-              <div className="storage-info-note" style={{ marginBottom: '1rem' }}>
-                <span className="storage-icon">ℹ️</span>
+            {normalized.isLegacy && (
+              <div className="booking-legacy-note">
                 <p>
-                  {t('booking.legacyNoteStart')} <strong>{t('booking.legacyNoteStrong')}</strong>
+                  {t('booking.legacyNoteStart')}{' '}
+                  <strong>{t('booking.legacyNoteStrong')}</strong>{' '}
                   {t('booking.legacyNoteEnd')}
                 </p>
               </div>
             )}
 
-            <form className="booking-form" onSubmit={handleSubmit} noValidate>
-              <div className="form-grid">
-                <div className="form-group">
-                  <label htmlFor="visitor-name">
-                    {t('booking.fullNameLabel')} <span className="required-star">*</span>
-                  </label>
-                  <input
-                    id="visitor-name"
-                    type="text"
-                    placeholder={t('booking.fullNamePlaceholder')}
-                    value={fullName}
-                    onChange={(e) => {
-                      setFullName(e.target.value);
-                      if (errors.fullName) setErrors({ ...errors, fullName: null });
-                    }}
-                    className={errors.fullName ? 'input-error' : ''}
-                  />
-                  {errors.fullName && <span className="field-error-msg">{errors.fullName}</span>}
-                </div>
+            {error && (
+              <div className="booking-error-alert" role="alert">
+                <AlertIcon size={16} />
+                <span>{error}</span>
+              </div>
+            )}
 
-                <div className="form-group">
-                  <label htmlFor="visitor-phone">
-                    {t('booking.phoneLabel')} <span className="required-star">*</span>
-                  </label>
-                  <input
-                    id="visitor-phone"
-                    type="tel"
-                    dir="ltr"
-                    placeholder={t('booking.phonePlaceholder')}
-                    value={phoneNumber}
-                    onChange={(e) => {
-                      setPhoneNumber(e.target.value);
-                      if (errors.phoneNumber) setErrors({ ...errors, phoneNumber: null });
-                    }}
-                    className={errors.phoneNumber ? 'input-error' : ''}
-                  />
-                  {errors.phoneNumber && <span className="field-error-msg">{errors.phoneNumber}</span>}
-                </div>
+            <form className="booking-form" onSubmit={handleSubmit}>
+              <div className="booking-field">
+                <label htmlFor="visitor-name">{t('booking.fullNameLabel')}</label>
+                <input
+                  id="visitor-name"
+                  type="text"
+                  value={visitorName}
+                  onChange={(e) => setVisitorName(e.target.value)}
+                  placeholder={t('booking.fullNamePlaceholder')}
+                  required
+                />
+              </div>
 
-                <div className="form-group">
-                  <label htmlFor="visit-date">
-                    {t('booking.visitDateLabel')} <span className="required-star">*</span>
-                  </label>
+              <div className="booking-field">
+                <label htmlFor="visitor-phone">{t('booking.phoneLabel')}</label>
+                <input
+                  id="visitor-phone"
+                  type="tel"
+                  value={visitorPhone}
+                  onChange={(e) => setVisitorPhone(e.target.value)}
+                  placeholder={t('booking.phonePlaceholder')}
+                  required
+                />
+              </div>
+
+              <div className="booking-row-2">
+                <div className="booking-field">
+                  <label htmlFor="visit-date">{t('booking.visitDateLabel')}</label>
                   <input
                     id="visit-date"
                     type="date"
                     min={todayStr}
                     value={visitDate}
-                    onChange={(e) => {
-                      setVisitDate(e.target.value);
-                      if (errors.visitDate) setErrors({ ...errors, visitDate: null });
-                    }}
-                    className={errors.visitDate ? 'input-error' : ''}
+                    onChange={(e) => setVisitDate(e.target.value)}
+                    required
                   />
-                  {errors.visitDate && <span className="field-error-msg">{errors.visitDate}</span>}
                 </div>
 
-                <div className="form-group">
-                  <label htmlFor="visit-time">
-                    {t('booking.visitTimeLabel')} <span className="required-star">*</span>
-                  </label>
+                <div className="booking-field">
+                  <label htmlFor="visit-time">{t('booking.visitTimeLabel')}</label>
                   <select
                     id="visit-time"
                     value={visitTime}
-                    onChange={(e) => {
-                      setVisitTime(e.target.value);
-                      if (errors.visitTime) setErrors({ ...errors, visitTime: null });
-                    }}
-                    className={errors.visitTime ? 'input-error' : ''}
+                    onChange={(e) => setVisitTime(e.target.value)}
+                    required
                   >
                     <option value="">{t('booking.selectTimeSlot')}</option>
                     {VISIT_TIME_SLOTS.map((slot) => {
-                      const passed = visitDate === todayStr && isVisitSlotInPast(visitDate, slot.value);
-                      const slotLabel = getVisitSlotLabel(slot.value, t);
+                      const passed = isVisitSlotInPast(visitDate, slot.value);
                       return (
                         <option key={slot.value} value={slot.value} disabled={passed}>
-                          {passed ? `${slotLabel} ${t('booking.slotPassedSuffix')}` : slotLabel}
+                          {getVisitSlotLabel(slot.value, t)}
+                          {passed ? ` (${t('booking.slotPassedSuffix')})` : ''}
                         </option>
                       );
                     })}
                   </select>
-                  {errors.visitTime && <span className="field-error-msg">{errors.visitTime}</span>}
-                </div>
-
-                <div className="form-group full-width">
-                  <label htmlFor="visit-message">
-                    {t('booking.messageLabel')} <span className="optional-tag">{t('common.optionalTag')}</span>
-                  </label>
-                  <textarea
-                    id="visit-message"
-                    rows="3"
-                    placeholder={t('booking.messagePlaceholder')}
-                    value={message}
-                    onChange={(e) => setMessage(e.target.value)}
-                  />
                 </div>
               </div>
 
-              <div className="form-actions">
-                <button
-                  type="submit"
-                  className="submit-booking-btn"
-                  id="submit-visit-request-btn"
-                  disabled={submitting}
-                >
-                  {submitting ? t('booking.submittingBtn') : t('booking.submitBtn')}
-                </button>
+              <div className="booking-field">
+                <label htmlFor="visit-message">{t('booking.messageLabel')}</label>
+                <textarea
+                  id="visit-message"
+                  rows="3"
+                  value={message}
+                  onChange={(e) => setMessage(e.target.value)}
+                  placeholder={t('booking.messagePlaceholder')}
+                />
               </div>
-            </form>
-          </>
-        ) : (
-          <div className="confirmation-screen" id="visit-confirmation-screen">
-            <div className="success-icon-badge" aria-hidden="true">
-              <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#16a34a" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
-                <polyline points="22 4 12 14.01 9 11.01" />
-              </svg>
-            </div>
 
-            <h2 className="confirmation-heading">{t('booking.confirmHeading')}</h2>
-            <p className="confirmation-subtext">
-              {t('booking.confirmSubtextPrefix')} <strong>{t('enums.visitPending')}</strong>
-              {t('booking.confirmSubtextMiddle')} <strong>{t('nav.visits')}</strong>
-              {t('booking.confirmSubtextEnd')}
-            </p>
-
-            {submittedData && (
-              <div className="confirmation-details-box">
-                <div className="confirm-row">
-                  <span className="confirm-label">{t('booking.propertyLabel')}</span>
-                  <span className="confirm-value"><strong>{submittedData.propertyTitle}</strong></span>
-                </div>
-                <div className="confirm-row">
-                  <span className="confirm-label">{t('booking.locationLabel')}</span>
-                  <span className="confirm-value">{submittedData.propertyLocation}</span>
-                </div>
-                <div className="confirm-row">
-                  <span className="confirm-label">{t('booking.visitScheduleLabel')}</span>
-                  <span className="confirm-value highlight-schedule" dir="ltr">
-                    📅 {submittedData.visitDate} ({getVisitSlotLabel(submittedData.visitTime, t)})
-                  </span>
-                </div>
-                <div className="confirm-row">
-                  <span className="confirm-label">{t('booking.visitorLabel')}</span>
-                  <span className="confirm-value">{submittedData.requesterName} • <span dir="ltr">{submittedData.requesterPhone}</span></span>
-                </div>
-                <div className="confirm-row">
-                  <span className="confirm-label">{t('booking.propertyOwnerLabel')}</span>
-                  <span className="confirm-value">{submittedData.ownerName}</span>
-                </div>
-                {submittedData.message && (
-                  <div className="confirm-row">
-                    <span className="confirm-label">{t('booking.noteLabel')}</span>
-                    <span className="confirm-value">"{submittedData.message}"</span>
-                  </div>
-                )}
-              </div>
-            )}
-
-            <div className="confirmation-actions" style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', justifyContent: 'center' }}>
-              <Link to="/my-visits" className="submit-booking-btn" style={{ textDecoration: 'none' }} onClick={handleClose}>
-                {t('booking.viewMyVisitsBtn')}
-              </Link>
               <button
-                type="button"
-                className="return-details-btn"
-                onClick={handleClose}
-                id="return-to-details-btn"
+                id="submit-visit-request-btn"
+                type="submit"
+                className="ee-btn ee-btn-primary booking-submit-btn"
+                disabled={submitting}
               >
-                <span aria-hidden="true">←</span> {t('booking.returnToDetailsBtn')}
+                {submitting ? t('booking.submittingBtn') : t('booking.submitBtn')}
               </button>
-            </div>
+            </form>
           </div>
         )}
       </div>
     </div>
-  );
-}
-
-function BookVisitModal({ property, isOpen, onClose }) {
-  const { user, profile, isAuthenticated } = useAuth();
-  if (!isOpen || !property) return null;
-
-  return (
-    <BookVisitModalContent
-      key={`${property.id}-${profile?.uid || user?.uid || 'guest'}-${Boolean(profile)}`}
-      property={property}
-      onClose={onClose}
-      user={user}
-      profile={profile}
-      isAuthenticated={isAuthenticated}
-    />
   );
 }
 

@@ -1,157 +1,190 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import {
-  CATEGORIES,
-  TRANSACTION_TYPES,
-  formatINR,
-} from '../constants/propertyConstants';
+import { CATEGORIES } from '../constants/propertyConstants';
+import { normalizeProperty } from '../utils/propertyNormalizer';
 import { useLanguage } from '../context/LanguageContext';
 import {
   getCategoryLabel,
-  getFurnishingLabel,
   getTransactionLabel,
+  getFurnishingLabel,
+  formatLocalizedListingPrice,
 } from '../utils/languageUtils';
+import { CloseIcon, MapPinIcon, PhoneIcon, LockIcon } from './Icons';
 import './OwnerContactModal.css';
 
 function OwnerContactModal({ property, onClose }) {
   const { t } = useLanguage();
+
+  useEffect(() => {
+    const handleKey = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', handleKey);
+    return () => document.removeEventListener('keydown', handleKey);
+  }, [onClose]);
+
   if (!property) return null;
+
+  const normalized = normalizeProperty(property);
+  if (!normalized) return null;
 
   const {
     id,
     title,
-    price,
-    rent,
-    transactionType = TRANSACTION_TYPES.RENT,
-    location,
     category,
+    transactionType,
+    price,
+    rentPeriod,
+    location,
     sizeSqFt,
     roomType,
     furnishing,
     floor,
     suitableFor,
-    amenities = [],
-    details,
+    amenities,
     publicOwnerName,
-    ownerName,
     showDirectPhone,
     directPhone,
     directEmail,
-  } = property;
+  } = normalized;
 
-  const numericPrice = price ?? rent ?? 0;
-  const isSale = transactionType === TRANSACTION_TYPES.SALE;
-  const displayName = publicOwnerName || ownerName || t('common.ownerFallback');
-  const categoryLabel = getCategoryLabel(category, t);
-  const transactionLabel = getTransactionLabel(transactionType, t);
-  const isShop = category === CATEGORIES.COMMERCIAL;
-  const amenitiesStr =
-    Array.isArray(amenities) && amenities.length > 0
-      ? amenities.join(', ')
-      : details?.amenities || '';
+  const isCommercial = category === CATEGORIES.COMMERCIAL;
+  const normalizedPhone = directPhone ? directPhone.replace(/[^0-9+]/g, '') : '';
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-dialog" onClick={(e) => e.stopPropagation()}>
+    <div className="modal-overlay" onClick={onClose} role="dialog" aria-modal="true">
+      <div className="modal-content owner-modal" onClick={(e) => e.stopPropagation()}>
+        <button
+          type="button"
+          className="modal-close-btn"
+          onClick={onClose}
+          aria-label={t('contactModal.closeModalAria')}
+        >
+          <CloseIcon size={18} />
+        </button>
+
         <div className="modal-header">
+          <span className="modal-badge">{t('contactModal.badge')}</span>
+          <h2 className="editorial-heading">
+            {showDirectPhone ? t('contactModal.directTitle') : t('contactModal.verifiedTitle')}
+          </h2>
+          <p className="modal-subtitle">
+            {showDirectPhone
+              ? t('contactModal.directDesc')
+              : isCommercial
+              ? t('contactModal.bookVisitInstead')
+              : t('contactModal.privateDesc')}
+          </p>
+        </div>
+
+        <div className="modal-property-card">
+          <div className="modal-prop-title-row">
+            <h4>{title}</h4>
+            <span className="modal-tx-tag">
+              {getTransactionLabel(transactionType, t)} · {getCategoryLabel(category, t)}
+            </span>
+          </div>
+          <p className="modal-prop-location">
+            <MapPinIcon size={14} />
+            <span>{location}</span>
+          </p>
+
+          <div className="modal-price-banner tabular-nums ltr-isolate">
+            {formatLocalizedListingPrice(price, transactionType, rentPeriod, t)}
+          </div>
+
+          <div className="modal-details-grid">
+            {sizeSqFt ? (
+              <div>
+                <span>{t('contactModal.areaLabel')}</span>
+                <strong className="tabular-nums">
+                  {sizeSqFt} {t('common.sqFt')}
+                </strong>
+              </div>
+            ) : null}
+            {roomType && (
+              <div>
+                <span>{t('contactModal.typeLabel')}</span>
+                <strong>{roomType}</strong>
+              </div>
+            )}
+            {furnishing && (
+              <div>
+                <span>{t('contactModal.furnishingLabel')}</span>
+                <strong>{getFurnishingLabel(furnishing, t)}</strong>
+              </div>
+            )}
+            {floor && (
+              <div>
+                <span>{t('contactModal.floorLabel')}</span>
+                <strong>{floor}</strong>
+              </div>
+            )}
+            {suitableFor && (
+              <div>
+                <span>{t('contactModal.suitableLabel')}</span>
+                <strong>{suitableFor}</strong>
+              </div>
+            )}
+            {amenities.length > 0 && (
+              <div className="full-width">
+                <span>{t('contactModal.amenitiesLabel')}</span>
+                <strong>{amenities.slice(0, 4).join(', ')}</strong>
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="modal-owner-box">
+          <div className="owner-avatar-placeholder" aria-hidden="true">
+            {publicOwnerName ? publicOwnerName.charAt(0).toUpperCase() : 'O'}
+          </div>
           <div>
-            <span className={`modal-category-badge ${isShop ? 'badge-commercial' : 'badge-room'}`}>
-              {categoryLabel} • {transactionLabel}
-            </span>
-            <h3 className="modal-property-title">{title}</h3>
-            <p className="modal-property-location">📍 {location}</p>
-          </div>
-          <button className="modal-close-btn" onClick={onClose} aria-label={t('contactModal.closeModalAria')}>
-            &times;
-          </button>
-        </div>
-
-        <div className="modal-price-box">
-          <span className="price-label">{isSale ? t('details.askingSalePrice') : t('details.monthlyRent')}</span>
-          <span className="price-value ltr-isolate" dir="ltr">
-            {formatINR(numericPrice)}
-            {!isSale && <small> / {t('common.perMonthShort')}</small>}
-          </span>
-        </div>
-
-        <div className="modal-details-summary">
-          {(sizeSqFt || details?.area) && (
-            <span className="modal-spec-item">
-              📐 {t('contactModal.areaLabel')} <strong>{sizeSqFt ? `${sizeSqFt} ${t('common.sqFt')}` : details.area}</strong>
-            </span>
-          )}
-          {(roomType || details?.roomType) && (
-            <span className="modal-spec-item">
-              🛏️ {t('contactModal.typeLabel')} <strong>{roomType || details.roomType}</strong>
-            </span>
-          )}
-          {furnishing && (
-            <span className="modal-spec-item">
-              🛋️ {t('contactModal.furnishingLabel')} <strong>{getFurnishingLabel(furnishing, t)}</strong>
-            </span>
-          )}
-          {floor && (
-            <span className="modal-spec-item">
-              🏢 {t('contactModal.floorLabel')} <strong>{floor}</strong>
-            </span>
-          )}
-          {suitableFor && (
-            <span className="modal-spec-item">
-              🎯 {t('contactModal.suitableLabel')} <strong>{suitableFor}</strong>
-            </span>
-          )}
-          {amenitiesStr && (
-            <span className="modal-spec-item">
-              ✨ {t('contactModal.amenitiesLabel')} <strong>{amenitiesStr}</strong>
-            </span>
-          )}
-        </div>
-
-        <div className="owner-profile-card">
-          <div className="owner-avatar">{displayName.charAt(0).toUpperCase()}</div>
-          <div className="owner-info">
-            <span className="owner-role">{t('contactModal.ownerRole')}</span>
-            <h4 className="owner-name">{displayName}</h4>
+            <h3>{publicOwnerName || t('common.ownerFallback')}</h3>
+            <p className="owner-role-text">{t('contactModal.ownerRole')}</p>
+            {showDirectPhone && directPhone && (
+              <p className="owner-phone-highlight tabular-nums ltr-isolate">{directPhone}</p>
+            )}
           </div>
         </div>
 
-        <div className="contact-actions">
-          {showDirectPhone && directPhone ? (
-            <>
+        {showDirectPhone && directPhone ? (
+          <div className="modal-actions-stack">
+            <a href={`tel:${normalizedPhone}`} className="ee-btn ee-btn-primary">
+              <PhoneIcon size={16} />
+              <span>{t('contactModal.callOwnerBtn')}</span>
+            </a>
+
+            {directEmail && (
               <a
-                href={`tel:${directPhone.replace(/[^0-9+]/g, '')}`}
-                className="contact-btn phone-btn"
+                href={`mailto:${directEmail}?subject=${encodeURIComponent(
+                  `${t('contactModal.emailSubjectPrefix')} ${title}`
+                )}`}
+                className="ee-btn ee-btn-secondary"
               >
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
-                </svg>
-                <span dir="ltr">{t('contactModal.callOwnerBtn', { phone: directPhone })}</span>
+                {t('contactModal.emailOwnerBtn')}
               </a>
-
-              {directEmail && (
-                <a
-                  href={`mailto:${directEmail}?subject=${encodeURIComponent(`${t('contactModal.emailSubjectPrefix')} ${title}`)}`}
-                  className="contact-btn email-btn"
-                >
-                  {t('contactModal.emailOwnerBtn')}
-                </a>
-              )}
-            </>
-          ) : (
-            <div style={{ textAlign: 'center', fontSize: '0.88rem', color: 'var(--text-secondary)' }}>
-              <p style={{ marginBottom: '0.75rem' }}>
-                {t('contactModal.privatePhoneNotice')}
-              </p>
-              <Link
-                to={`/property/${id}`}
-                className="contact-btn phone-btn"
-                onClick={onClose}
-              >
-                {t('contactModal.openListingBookBtn')}
-              </Link>
+            )}
+          </div>
+        ) : (
+          <div className="modal-private-contact">
+            <div className="private-notice-row">
+              <LockIcon size={15} />
+              <p>{t('contactModal.privatePhoneNotice')}</p>
             </div>
-          )}
-        </div>
+            <Link
+              to={`/property/${id}`}
+              className="ee-btn ee-btn-primary"
+              onClick={onClose}
+            >
+              {t('contactModal.openListingBookBtn')}
+            </Link>
+          </div>
+        )}
+
+        <button type="button" className="ee-btn ee-btn-ghost modal-dismiss-btn" onClick={onClose}>
+          {t('contactModal.closeBtn')}
+        </button>
       </div>
     </div>
   );

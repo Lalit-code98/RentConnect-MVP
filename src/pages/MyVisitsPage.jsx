@@ -1,175 +1,199 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext';
-import { useLanguage } from '../context/LanguageContext';
-import {
-  formatLocalizedListingPrice,
-  getVisitSlotLabel,
-  getVisitStatusLabel,
-} from '../utils/languageUtils';
 import { VISIT_STATUS } from '../constants/propertyConstants';
 import {
   getRequesterVisitRequests,
   updateVisitRequestStatus,
 } from '../services/visitService';
+import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
+import {
+  getCategoryLabel,
+  getVisitStatusLabel,
+  getVisitSlotLabel,
+} from '../utils/languageUtils';
+import { EmptyStateIllustration } from '../components/Illustrations';
+import { AlertIcon, ArrowRightIcon, InfoIcon } from '../components/Icons';
 import './DashboardPage.css';
 
 function MyVisitsPage() {
   const { user } = useAuth();
   const { t } = useLanguage();
-  const tRef = useRef(t);
-  useEffect(() => {
-    tRef.current = t;
-  }, [t]);
+
   const [visits, setVisits] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [errorMsg, setErrorMsg] = useState('');
+  const [error, setError] = useState('');
   const [busyId, setBusyId] = useState('');
 
-  const uid = user?.uid;
-
   useEffect(() => {
-    if (!uid) return;
+    if (!user?.uid) return undefined;
     let isMounted = true;
 
-    async function loadMyVisits() {
-      setLoading(true);
-      setErrorMsg('');
-      try {
-        const data = await getRequesterVisitRequests(uid);
-        if (isMounted) {
-          setVisits(data);
-        }
-      } catch (err) {
-        if (isMounted) {
-          setErrorMsg(err.message || tRef.current('visits.errLoad'));
-        }
-      } finally {
-        if (isMounted) {
-          setLoading(false);
-        }
-      }
-    }
+    getRequesterVisitRequests(user.uid)
+      .then((list) => {
+        if (!isMounted) return;
+        setVisits(list);
+        setLoading(false);
+      })
+      .catch((err) => {
+        if (!isMounted) return;
+        setError(err.message || t('visits.errLoad'));
+        setLoading(false);
+      });
 
-    loadMyVisits();
     return () => {
       isMounted = false;
     };
-  }, [uid]);
+  }, [user?.uid, t]);
 
-  const handleCancelRequest = async (requestId) => {
-    if (!user?.uid) return;
-    setBusyId(requestId);
-    setErrorMsg('');
+  const handleCancelVisit = async (reqId) => {
+    setBusyId(reqId);
     try {
       await updateVisitRequestStatus({
-        requestId,
+        requestId: reqId,
         nextStatus: VISIT_STATUS.CANCELLED,
         actorUid: user.uid,
       });
       setVisits((prev) =>
         prev.map((item) =>
-          item.id === requestId ? { ...item, status: VISIT_STATUS.CANCELLED } : item
+          item.id === reqId ? { ...item, status: VISIT_STATUS.CANCELLED } : item
         )
       );
     } catch (err) {
-      setErrorMsg(err.message || t('visits.errCancel'));
+      setError(err.message || t('visits.errCancel'));
     } finally {
       setBusyId('');
     }
   };
 
-  return (
-    <div className="container dashboard-page">
-      <div className="dashboard-header">
-        <div>
-          <h1 className="dashboard-title">{t('visits.title')}</h1>
-          <p className="dashboard-subtitle">
-            {t('visits.subtitle', { count: visits.length })}
-          </p>
+  const { upcomingVisits, pastVisits } = useMemo(() => {
+    const upcoming = [];
+    const past = [];
+    for (const v of visits) {
+      if (v.status === VISIT_STATUS.PENDING || v.status === VISIT_STATUS.ACCEPTED) {
+        upcoming.push(v);
+      } else {
+        past.push(v);
+      }
+    }
+    return { upcomingVisits: upcoming, pastVisits: past };
+  }, [visits]);
+
+  const renderVisitCard = (req) => {
+    const canCancel = req.status === VISIT_STATUS.PENDING;
+
+    return (
+      <article key={req.id} id={`my-visit-${req.id}`} className="visit-request-card">
+        <div className="visit-req-top">
+          <div>
+            <span className="visit-req-eyebrow">
+              {getCategoryLabel(req.propertyCategory || req.category, t)}
+            </span>
+            <h3>{req.propertyTitle}</h3>
+          </div>
+          <span className={`visit-status-badge status-${req.status}`}>
+            {getVisitStatusLabel(req.status, t)}
+          </span>
         </div>
 
-        <Link to="/properties" className="btn-secondary-link">
-          {t('visits.browseLink')} <span className="rtl-flip-icon" aria-hidden="true">→</span>
-        </Link>
-      </div>
-
-      {errorMsg && (
-        <div className="validation-error-box" role="alert">
-          <span>⚠️</span>
-          <span>{errorMsg}</span>
+        <div className="visit-req-meta-grid">
+          <div>
+            <span>{t('visits.scheduledLabel')}</span>
+            <strong className="tabular-nums">
+              {req.visitDate} · {getVisitSlotLabel(req.visitTime, t)}
+            </strong>
+          </div>
+          <div>
+            <span>{t('visits.ownerLabel')}</span>
+            <strong>{req.ownerName || t('common.ownerFallback')}</strong>
+          </div>
         </div>
-      )}
 
-      {loading ? (
-        <div className="properties-loading-state">
-          <div className="spinner"></div>
-          <p>{t('visits.loading')}</p>
-        </div>
-      ) : visits.length > 0 ? (
-        <div className="visits-list">
-          {visits.map((req) => (
-            <article className="visit-request-card" key={req.id} id={`my-visit-${req.id}`}>
-              <div className="visit-req-main">
-                <div className="visit-req-header">
-                  <h2 className="visit-req-title">{req.propertyTitle}</h2>
-                  <span className={`status-pill status-${req.status}`}>
-                    {getVisitStatusLabel(req.status, t)}
-                  </span>
-                </div>
-                <p className="visit-req-details">
-                  📍 {req.propertyLocation} •{' '}
-                  <strong dir="ltr">
-                    {formatLocalizedListingPrice(
-                      req.propertyPrice || 0,
-                      req.transactionType || 'rent',
-                      'month',
-                      t
-                    )}
-                  </strong>
-                </p>
-                <p className="visit-req-details">
-                  <strong>{t('visits.scheduledLabel')}</strong>{' '}
-                  <span dir="ltr">📅 {req.visitDate} ({getVisitSlotLabel(req.visitTime, t)})</span> •{' '}
-                  <strong>{t('visits.ownerLabel')}</strong> {req.ownerName}
-                </p>
-                {req.isLegacyProperty && (
-                  <p className="field-hint">
-                    {t('visits.legacyNote')}
-                  </p>
-                )}
-                {req.message && <p className="visit-req-message">"{req.message}"</p>}
-              </div>
+        {(req.isLegacyProperty || req.isLegacyListing) && (
+          <div className="legacy-info-banner">
+            <InfoIcon size={15} className="legacy-info-icon" />
+            <p>{t('visits.legacyNote')}</p>
+          </div>
+        )}
 
-              <div className="visit-req-actions">
-                {req.status === VISIT_STATUS.PENDING && (
-                  <button
-                    type="button"
-                    className="btn-decline"
-                    disabled={busyId === req.id}
-                    onClick={() => handleCancelRequest(req.id)}
-                  >
-                    {busyId === req.id ? t('visits.cancellingBtn') : t('visits.cancelRequestBtn')}
-                  </button>
-                )}
-                <Link to={`/property/${req.propertyId}`} className="card-action-btn">
-                  {t('visits.viewPropertyLink')}
-                </Link>
-              </div>
-            </article>
-          ))}
-        </div>
-      ) : (
-        <div className="dashboard-empty">
-          <h3>{t('visits.emptyTitle')}</h3>
-          <p style={{ color: 'var(--text-secondary)', maxWidth: 420 }}>
-            {t('visits.emptyDesc')}
-          </p>
-          <Link to="/properties" className="btn-primary-add">
-            {t('visits.findPropertiesBtn')}
+        {req.message && <p className="visit-req-message">{req.message}</p>}
+
+        <div className="visit-req-actions">
+          {canCancel && (
+            <button
+              type="button"
+              className="ee-btn ee-btn-secondary"
+              disabled={busyId === req.id}
+              onClick={() => handleCancelVisit(req.id)}
+            >
+              {busyId === req.id ? t('visits.cancellingBtn') : t('visits.cancelRequestBtn')}
+            </button>
+          )}
+          <Link to={`/property/${req.propertyId}`} className="ee-btn ee-btn-ghost">
+            {t('visits.viewPropertyLink')}
           </Link>
         </div>
-      )}
+      </article>
+    );
+  };
+
+  return (
+    <div className="dashboard-page">
+      <div className="ee-container">
+        <div className="dashboard-header">
+          <div>
+            <h1 className="editorial-heading">{t('visits.title')}</h1>
+            <p className="dashboard-subtitle">{t('visits.subtitle')}</p>
+          </div>
+          <Link to="/properties" className="ee-btn ee-btn-secondary">
+            <span>{t('visits.browseLink')}</span>
+            <ArrowRightIcon size={15} />
+          </Link>
+        </div>
+
+        {error && (
+          <div className="dashboard-error" role="alert">
+            <AlertIcon size={16} />
+            <span>{error}</span>
+          </div>
+        )}
+
+        {loading ? (
+          <div className="loading-state-panel">
+            <div className="loading-spinner" />
+            <p>{t('visits.loading')}</p>
+          </div>
+        ) : visits.length > 0 ? (
+          <>
+            {upcomingVisits.length > 0 && (
+              <section className="visits-group">
+                <h2 className="visits-group-title">{t('visits.upcomingHeading')}</h2>
+                <div className="visit-requests-list">
+                  {upcomingVisits.map((req) => renderVisitCard(req))}
+                </div>
+              </section>
+            )}
+
+            {pastVisits.length > 0 && (
+              <section className="visits-group">
+                <h2 className="visits-group-title">{t('visits.pastHeading')}</h2>
+                <div className="visit-requests-list">
+                  {pastVisits.map((req) => renderVisitCard(req))}
+                </div>
+              </section>
+            )}
+          </>
+        ) : (
+          <div className="empty-state-panel">
+            <EmptyStateIllustration variant="visits" />
+            <h3 className="editorial-heading">{t('visits.emptyTitle')}</h3>
+            <p>{t('visits.emptyDesc')}</p>
+            <Link to="/properties" className="ee-btn ee-btn-primary">
+              {t('visits.findPropertiesBtn')}
+            </Link>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

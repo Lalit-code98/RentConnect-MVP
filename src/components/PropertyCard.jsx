@@ -1,227 +1,201 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import {
-  CATEGORIES,
-  TRANSACTION_TYPES,
-  AVAILABILITY_STATUS,
-  formatINR,
-} from '../constants/propertyConstants';
+import { CATEGORIES, AVAILABILITY_STATUS } from '../constants/propertyConstants';
+import { normalizeProperty } from '../utils/propertyNormalizer';
 import { useLanguage } from '../context/LanguageContext';
 import {
-  getAvailabilityLabel,
   getCategoryLabel,
-  getFurnishingLabel,
   getTransactionLabel,
+  getAvailabilityLabel,
+  getFurnishingLabel,
+  formatLocalizedListingPrice,
 } from '../utils/languageUtils';
+import {
+  HeartIcon,
+  MapPinIcon,
+  MaximizeIcon,
+  BedIcon,
+  BathIcon,
+  SofaIcon,
+  PhoneIcon,
+  ArrowRightIcon,
+} from './Icons';
 import './PropertyCard.css';
 
 function PropertyCard({
   property,
   onContactClick,
-  isFavorite = false,
-  onToggleFavorite,
-  favoriteBusy = false,
+  isSaved = false,
+  onToggleSave,
 }) {
   const { t } = useLanguage();
+  const normalized = normalizeProperty(property);
+  if (!normalized) return null;
+
   const {
     id,
     title,
     category,
-    transactionType = TRANSACTION_TYPES.RENT,
+    transactionType,
     price,
-    rent,
+    rentPeriod,
+    availability,
     location,
-    description,
     image,
-    images,
     sizeSqFt,
     bedrooms,
     bathrooms,
     furnishing,
     roomType,
-    amenities = [],
-    details,
-    availability = AVAILABILITY_STATUS.AVAILABLE,
+    suitableFor,
+    amenities,
     publicOwnerName,
-    ownerName,
     showDirectPhone,
-    directPhone,
-  } = property;
+  } = normalized;
 
-  const numericPrice = price ?? rent ?? 0;
-  const isSale = transactionType === TRANSACTION_TYPES.SALE;
   const isCommercial = category === CATEGORIES.COMMERCIAL;
-  const isRoomOrPg = category === CATEGORIES.ROOM || category === CATEGORIES.PG_HOSTEL;
-  const isUnavailable = availability === AVAILABILITY_STATUS.UNAVAILABLE;
+  const fallbackImage = isCommercial
+    ? '/images/shop-placeholder.svg'
+    : '/images/room-placeholder.svg';
+  const primaryImage = image || fallbackImage;
 
-  const fallbackImg = isCommercial ? '/images/shop-placeholder.svg' : '/images/room-placeholder.svg';
-  const displayImage = image || (images && images[0]) || fallbackImg;
-  const displayName = publicOwnerName || ownerName || t('common.ownerFallback');
-  const categoryLabel = getCategoryLabel(category, t);
+  const isUnavailable = availability === AVAILABILITY_STATUS.UNAVAILABLE;
   const transactionLabel = getTransactionLabel(transactionType, t);
-  const furnishingLabel = getFurnishingLabel(furnishing, t);
-  const amenitiesText =
-    Array.isArray(amenities) && amenities.length > 0
-      ? amenities.join(', ')
-      : details?.amenities || '';
+  const categoryLabel = getCategoryLabel(category, t);
 
   return (
-    <article className={`property-card ${isUnavailable ? 'card-unavailable' : ''}`} id={`card-${id}`}>
-      {/* Property Image & Top Overlays */}
-      <div className="card-media">
-        <img
-          src={displayImage}
-          alt={title}
-          className="property-image"
-          loading="lazy"
-          onError={(e) => {
-            e.currentTarget.onerror = null;
-            e.currentTarget.src = fallbackImg;
-          }}
-        />
-
-        <div className="card-top-badges">
-          <span className={`category-tag ${isCommercial ? 'tag-commercial' : 'tag-residential'}`}>
-            {categoryLabel}
-          </span>
-          <span className={`tx-tag ${isSale ? 'tx-sale' : 'tx-rent'}`}>
-            {transactionLabel}
-          </span>
-        </div>
-
-        {/* Favorite Button */}
-        {onToggleFavorite && (
-          <button
-            type="button"
-            className={`favorite-heart-btn ${isFavorite ? 'is-favorited' : ''}`}
-            onClick={() => onToggleFavorite(property)}
-            disabled={favoriteBusy}
-            aria-label={isFavorite ? t('card.removeFavoriteAria') : t('card.saveFavoriteAria')}
-            title={isFavorite ? t('card.savedInFavoritesTitle') : t('card.savePropertyTitle')}
-            id={`fav-btn-${id}`}
-          >
-            {isFavorite ? '♥' : '♡'}
-          </button>
-        )}
+    <article id={`card-${id}`} className={`property-card${isUnavailable ? ' unavailable-card' : ''}`}>
+      <div className="card-media-frame">
+        <Link to={`/property/${id}`} className="card-media-link" aria-label={title}>
+          <img
+            src={primaryImage}
+            alt={title}
+            className="card-image"
+            loading="lazy"
+            onError={(e) => {
+              if (e.currentTarget.src !== fallbackImage) {
+                e.currentTarget.src = fallbackImage;
+              }
+            }}
+          />
+        </Link>
 
         {isUnavailable && (
-          <span className="availability-overlay-badge">
-            {getAvailabilityLabel(AVAILABILITY_STATUS.UNAVAILABLE, t)}
+          <span className="card-status-strip">
+            {getAvailabilityLabel(availability, t)}
           </span>
         )}
 
-        {/* INR Price Badge (strictly omits /month for sale listings) */}
-        <div className="rent-badge" dir="ltr">
-          {formatINR(numericPrice)}
-          {!isSale && <small>/{t('common.perMonthShort')}</small>}
-        </div>
+        {onToggleSave && (
+          <button
+            id={`fav-btn-${id}`}
+            type="button"
+            className={`card-fav-btn${isSaved ? ' saved' : ''}`}
+            aria-label={isSaved ? t('card.removeFavoriteAria') : t('card.saveFavoriteAria')}
+            title={isSaved ? t('card.savedInFavoritesTitle') : t('card.savePropertyTitle')}
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              onToggleSave(id);
+            }}
+          >
+            <HeartIcon filled={isSaved} size={17} />
+          </button>
+        )}
       </div>
 
       <div className="card-content">
-        <h3 className="property-title" title={title}>
+        <div className="card-eyebrow-row">
+          <span className="card-eyebrow-tx">{transactionLabel}</span>
+          <span className="card-eyebrow-dot" aria-hidden="true">·</span>
+          <span className="card-eyebrow-cat">{categoryLabel}</span>
+        </div>
+
+        <h3 className="card-title">
           <Link to={`/property/${id}`}>{title}</Link>
         </h3>
 
-        <p className="property-location">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
-            <circle cx="12" cy="10" r="3" />
-          </svg>
+        <p className="card-location">
+          <MapPinIcon size={14} className="card-loc-icon" />
           <span>{location}</span>
         </p>
 
-        {/* Category-Specific Specifications */}
-        <div className="property-specs-container">
-          {isCommercial ? (
-            <div className="spec-item commercial-spec">
-              <span className="spec-label">{t('card.shopSizeLabel')}</span>
-              <strong className="spec-value highlight-spec">
-                📐 {sizeSqFt ? `${sizeSqFt} ${t('common.sqFt')}` : details?.area || t('common.notAvailableShort')}
-              </strong>
-              {furnishing && <span className="spec-sub">({furnishingLabel})</span>}
-            </div>
-          ) : isRoomOrPg ? (
-            <div className="residential-specs">
-              <div className="spec-item">
-                <span className="spec-label">{t('card.roomTypeLabel')}</span>
-                <strong className="spec-value">🛏️ {roomType || details?.roomType || categoryLabel}</strong>
-              </div>
-              {amenitiesText && (
-                <div className="spec-item facilities-spec">
-                  <span className="spec-label">{t('card.facilitiesLabel')}</span>
-                  <span className="spec-facilities-text" title={amenitiesText}>
-                    ✨ {amenitiesText}
-                  </span>
-                </div>
-              )}
-            </div>
-          ) : (
-            /* Flat / Apartment or Independent House */
-            <div className="residential-specs">
-              <div className="spec-item">
-                {bedrooms != null && (
-                  <strong className="spec-value">🛏️ {bedrooms} {t('common.bhk')}</strong>
-                )}
-                {bathrooms != null && (
-                  <span className="spec-sub">• {t('card.bathroomsCount', { count: bathrooms })}</span>
-                )}
-                {sizeSqFt && (
-                  <span className="spec-sub">• {sizeSqFt} {t('common.sqFt')}</span>
-                )}
-                {!bedrooms && !sizeSqFt && furnishing && (
-                  <strong className="spec-value">🛋️ {furnishingLabel}</strong>
-                )}
-              </div>
-              {amenitiesText && (
-                <div className="spec-item facilities-spec">
-                  <span className="spec-label">{t('card.amenitiesLabel')}</span>
-                  <span className="spec-facilities-text" title={amenitiesText}>
-                    ✨ {amenitiesText}
-                  </span>
-                </div>
-              )}
-            </div>
+        <div className="card-specs-strip">
+          {sizeSqFt ? (
+            <span className="card-spec-chip">
+              <MaximizeIcon size={13} />
+              <span className="tabular-nums">{sizeSqFt}</span> {t('common.sqFt')}
+            </span>
+          ) : null}
+
+          {!isCommercial && bedrooms ? (
+            <span className="card-spec-chip">
+              <BedIcon size={13} />
+              <span className="tabular-nums">{bedrooms}</span> {t('common.bhk')}
+            </span>
+          ) : null}
+
+          {!isCommercial && !bedrooms && roomType ? (
+            <span className="card-spec-chip">
+              <BedIcon size={13} />
+              <span>{roomType}</span>
+            </span>
+          ) : null}
+
+          {bathrooms ? (
+            <span className="card-spec-chip">
+              <BathIcon size={13} />
+              <span className="tabular-nums">{bathrooms}</span> {t('common.bathShort')}
+            </span>
+          ) : null}
+
+          {furnishing ? (
+            <span className="card-spec-chip">
+              <SofaIcon size={13} />
+              <span>{getFurnishingLabel(furnishing, t)}</span>
+            </span>
+          ) : null}
+
+          {isCommercial && suitableFor && !bathrooms && (
+            <span className="card-spec-chip card-spec-truncate">
+              <span>{suitableFor}</span>
+            </span>
           )}
         </div>
 
-        <p className="property-description" title={description}>
-          {description}
-        </p>
+        {amenities.length > 0 && (
+          <p className="card-amenities-line">
+            {amenities.slice(0, 3).join(' · ')}
+            {amenities.length > 3 ? ` +${amenities.length - 3}` : ''}
+          </p>
+        )}
 
-        <div className="card-owner-snippet">
-          <span className="owner-label">{t('card.ownerLabel')}</span>
-          <span className="owner-name-text">{displayName}</span>
-          {showDirectPhone && directPhone ? (
-            <a
-              href={`tel:${directPhone.replace(/\s+/g, '')}`}
-              className="owner-call-link"
-              dir="ltr"
-              title={t('card.callOwnerTitle')}
-            >
-              📞 {directPhone}
-            </a>
-          ) : (
-            <span className="owner-private-badge">{t('card.contactViaRequest')}</span>
-          )}
+        <div className="card-footer-divider" />
+
+        <div className="card-price-row">
+          <span className="card-price tabular-nums ltr-isolate">
+            {formatLocalizedListingPrice(price, transactionType, rentPeriod, t)}
+          </span>
+          <span className="card-owner-caption">
+            {t('card.ownerLabel')} <strong>{publicOwnerName}</strong>
+          </span>
         </div>
 
-        <div className="card-actions-wrapper">
-          <Link to={`/property/${id}`} className="view-details-btn">
-            {t('card.viewDetails')}
-            <svg className="rtl-flip-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <line x1="5" y1="12" x2="19" y2="12" />
-              <polyline points="12 5 19 12 12 19" />
-            </svg>
+        <div className="card-actions-row">
+          <Link to={`/property/${id}`} className="ee-btn ee-btn-primary card-view-btn">
+            <span>{t('card.viewDetails')}</span>
+            <ArrowRightIcon size={15} />
           </Link>
 
           {onContactClick && (
             <button
               type="button"
-              className="quick-contact-btn"
+              className="ee-btn ee-btn-secondary card-contact-btn"
               onClick={() => onContactClick(property)}
-              title={t('card.contactTitle')}
+              title={showDirectPhone ? t('card.callOwnerTitle') : t('card.contactTitle')}
             >
-              {t('card.contactBtn')}
+              <PhoneIcon size={15} />
+              <span>{t('card.contactBtn')}</span>
             </button>
           )}
         </div>

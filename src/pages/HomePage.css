@@ -317,7 +317,7 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 0.25rem;
-  text-align: left;
+  text-align: start;
   box-shadow: var(--shadow-xs);
   transition: all 0.15s ease;
 }

@@ -1,34 +1,34 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { formatAuthError } from '../services/authService';
+import { useLanguage } from '../context/LanguageContext';
+import { localizeAuthError } from '../utils/languageUtils';
 import './AuthPages.css';
 
 function ResetPasswordPage() {
   const { resetPassword, isFirebaseConfigured } = useAuth();
+  const { t } = useLanguage();
   const [email, setEmail] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
-  const [successMsg, setSuccessMsg] = useState('');
+  const [sentEmail, setSentEmail] = useState('');
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setErrorMsg('');
-    setSuccessMsg('');
+    setSentEmail('');
 
     if (!email.trim()) {
-      setErrorMsg('Please enter the email address associated with your account.');
+      setErrorMsg(t('auth.resetErrEmail'));
       return;
     }
 
     setSubmitting(true);
     try {
       await resetPassword(email);
-      setSuccessMsg(
-        `If an account exists for ${email.trim()}, a password reset link has been sent to your inbox.`
-      );
+      setSentEmail(email.trim());
     } catch (err) {
-      setErrorMsg(formatAuthError(err));
+      setErrorMsg(localizeAuthError(err, t));
     } finally {
       setSubmitting(false);
     }
@@ -38,10 +38,10 @@ function ResetPasswordPage() {
     <div className="auth-page">
       <div className="auth-card">
         <div className="auth-header">
-          <span className="auth-badge">Account Recovery</span>
-          <h1 className="auth-title">Reset your password</h1>
+          <span className="auth-badge">{t('auth.resetBadge')}</span>
+          <h1 className="auth-title">{t('auth.resetTitle')}</h1>
           <p className="auth-subtitle">
-            Enter your registered email and we will send you a reset link.
+            {t('auth.resetSubtitle')}
           </p>
         </div>
 
@@ -52,21 +52,25 @@ function ResetPasswordPage() {
           </div>
         )}
 
-        {successMsg && (
+        {sentEmail && (
           <div className="auth-alert auth-alert-success" role="status" id="reset-success-alert">
             <span>✅</span>
-            <span>{successMsg}</span>
+            <span>
+              {t('auth.resetSuccessPrefix')} <strong dir="ltr">{sentEmail}</strong>
+              {t('auth.resetSuccessSuffix')}
+            </span>
           </div>
         )}
 
         <form className="auth-form" onSubmit={handleSubmit} noValidate>
           <div className="auth-field">
-            <label htmlFor="reset-email">Email Address</label>
+            <label htmlFor="reset-email">{t('auth.emailLabel')}</label>
             <input
               id="reset-email"
               type="email"
+              dir="ltr"
               autoComplete="email"
-              placeholder="you@example.com"
+              placeholder={t('auth.emailPlaceholder')}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
@@ -79,14 +83,14 @@ function ResetPasswordPage() {
             id="reset-submit-btn"
             disabled={submitting || !isFirebaseConfigured}
           >
-            {submitting ? 'Sending link...' : 'Send Reset Link'}
+            {submitting ? t('auth.sendingResetLinkBtn') : t('auth.sendResetLinkBtn')}
           </button>
         </form>
 
         <div className="auth-footer-switch">
-          Remembered your password?{' '}
+          {t('auth.rememberPasswordPrompt')}{' '}
           <Link to="/login" className="auth-link">
-            Back to Log in
+            {t('auth.backToLoginBtn')}
           </Link>
         </div>
       </div>

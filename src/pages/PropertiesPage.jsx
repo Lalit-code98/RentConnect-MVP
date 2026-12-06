@@ -10,6 +10,8 @@ import {
   formatINR,
 } from '../constants/propertyConstants';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
+import { getCategoryLabel } from '../utils/languageUtils';
 import { getProperties } from '../services/propertyService';
 import { getUserFavoriteIds, toggleFavorite } from '../services/favoriteService';
 import { matchesCategoryFilter } from '../utils/propertyNormalizer';
@@ -18,18 +20,19 @@ import OwnerContactModal from '../components/OwnerContactModal';
 import './PropertiesPage.css';
 
 const RENT_BUDGET_PRESETS = [
-  { label: '₹5,000 – ₹10,000', min: '5000', max: '10000' },
-  { label: '₹10,000 – ₹20,000', min: '10000', max: '20000' },
-  { label: 'Under ₹7,000', min: '0', max: '7000' },
+  { key: 'properties.presetRent1', min: '5000', max: '10000' },
+  { key: 'properties.presetRent2', min: '10000', max: '20000' },
+  { key: 'properties.presetRent3', min: '0', max: '7000' },
 ];
 
 const SALE_BUDGET_PRESETS = [
-  { label: 'Under ₹25,00,000', min: '0', max: '2500000' },
-  { label: '₹25L – ₹50L', min: '2500000', max: '5000000' },
-  { label: '₹50,00,000+', min: '5000000', max: '' },
+  { key: 'properties.presetSale1', min: '0', max: '2500000' },
+  { key: 'properties.presetSale2', min: '2500000', max: '5000000' },
+  { key: 'properties.presetSale3', min: '5000000', max: '' },
 ];
 
 function PropertiesPage() {
+  const { t } = useLanguage();
   const [searchParams, setSearchParams] = useSearchParams();
   const { user, isAuthenticated } = useAuth();
   const navigate = useNavigate();
@@ -165,11 +168,14 @@ function PropertiesPage() {
   const parsedMax = parseFloat(maxRent);
   let validationError = '';
   if (minRent !== '' && parsedMin < 0) {
-    validationError = 'Minimum budget cannot be negative.';
+    validationError = t('properties.errMinNegative');
   } else if (maxRent !== '' && parsedMax < 0) {
-    validationError = 'Maximum budget cannot be negative.';
+    validationError = t('properties.errMaxNegative');
   } else if (minRent !== '' && maxRent !== '' && parsedMin > parsedMax) {
-    validationError = `Minimum budget (${formatINR(parsedMin)}) cannot be greater than Maximum budget (${formatINR(parsedMax)}).`;
+    validationError = t('properties.errMinGreaterMax', {
+      min: formatINR(parsedMin),
+      max: formatINR(parsedMax),
+    });
   }
 
   const updateFilterParam = (key, value, { replace = false, clearLegacyKey = null } = {}) => {
@@ -306,23 +312,26 @@ function PropertiesPage() {
             <h1 className="page-title">
               {selectedCategory === 'All'
                 ? transactionType === TRANSACTION_TYPES.SALE
-                  ? 'Properties For Sale'
+                  ? t('properties.titleSale')
                   : transactionType === TRANSACTION_TYPES.RENT
-                    ? 'Properties For Rent'
-                    : 'All Marketplace Listings'
-                : selectedCategory}
+                    ? t('properties.titleRent')
+                    : t('properties.titleAll')
+                : getCategoryLabel(selectedCategory, t)}
             </h1>
             <p className="page-subtitle">
-              Showing {filteredProperties.length} of {properties.length} verified listings
+              {t('properties.showingCount', {
+                shown: filteredProperties.length,
+                total: properties.length,
+              })}
               {dataInfo.isLive ? (
-                <span className="data-source-badge live" title="Connected to Firebase Firestore">
+                <span className="data-source-badge live" title={t('properties.connectedFirestoreTitle')}>
                   <span className="badge-dot live-dot"></span>
-                  Live Firestore
+                  {t('common.liveFirestore')}
                 </span>
               ) : (
-                <span className="data-source-badge local" title="Using local sample data fallback">
+                <span className="data-source-badge local" title={t('properties.fallbackLocalTitle')}>
                   <span className="badge-dot local-dot"></span>
-                  Local Mock Data (Demo)
+                  {t('common.localMockDemo')}
                 </span>
               )}
             </p>
@@ -333,27 +342,27 @@ function PropertiesPage() {
               type="button"
               className="reset-header-btn"
               onClick={handleResetFilters}
-              title="Reset all search and budget filters"
+              title={t('properties.resetFiltersTitle')}
             >
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
                 <path d="M3 3v5h5" />
               </svg>
-              Reset Filters
+              {t('properties.resetFiltersBtn')}
             </button>
           )}
         </div>
 
         {/* 1. Transaction Mode Switch (All / For Rent / For Sale) */}
         <div className="transaction-filter-row">
-          <div className="transaction-segmented" role="group" aria-label="Transaction type">
+          <div className="transaction-segmented" role="group" aria-label={t('properties.transactionTypeAria')}>
             <button
               type="button"
               id="tx-filter-all"
               className={`tx-seg-btn ${transactionType === 'All' ? 'active' : ''}`}
               onClick={() => handleTransactionChange('All')}
             >
-              All ({properties.length})
+              {t('properties.allCount', { count: properties.length })}
             </button>
             <button
               type="button"
@@ -361,7 +370,9 @@ function PropertiesPage() {
               className={`tx-seg-btn ${transactionType === TRANSACTION_TYPES.RENT ? 'active' : ''}`}
               onClick={() => handleTransactionChange(TRANSACTION_TYPES.RENT)}
             >
-              For Rent ({properties.filter((p) => p.transactionType === TRANSACTION_TYPES.RENT).length})
+              {t('properties.forRentCount', {
+                count: properties.filter((p) => p.transactionType === TRANSACTION_TYPES.RENT).length,
+              })}
             </button>
             <button
               type="button"
@@ -369,19 +380,21 @@ function PropertiesPage() {
               className={`tx-seg-btn ${transactionType === TRANSACTION_TYPES.SALE ? 'active' : ''}`}
               onClick={() => handleTransactionChange(TRANSACTION_TYPES.SALE)}
             >
-              For Sale / Buy ({properties.filter((p) => p.transactionType === TRANSACTION_TYPES.SALE).length})
+              {t('properties.forSaleBuyCount', {
+                count: properties.filter((p) => p.transactionType === TRANSACTION_TYPES.SALE).length,
+              })}
             </button>
           </div>
 
           <div className="availability-select-wrap">
-            <label htmlFor="availability-filter">Availability:</label>
+            <label htmlFor="availability-filter">{t('properties.availabilityLabel')}</label>
             <select
               id="availability-filter"
               value={availabilityFilter}
               onChange={(e) => updateFilterParam('availability', e.target.value)}
             >
-              <option value="All">All Statuses</option>
-              <option value={AVAILABILITY_STATUS.AVAILABLE}>Available Only</option>
+              <option value="All">{t('properties.allStatuses')}</option>
+              <option value={AVAILABILITY_STATUS.AVAILABLE}>{t('properties.availableOnly')}</option>
             </select>
           </div>
         </div>
@@ -393,7 +406,7 @@ function PropertiesPage() {
             className={`filter-pill ${selectedCategory === 'All' ? 'pill-active' : ''}`}
             onClick={() => handleCategorySelect('All')}
           >
-            All Categories
+            {t('properties.allCategories')}
           </button>
 
           {ALL_CATEGORIES.map((category) => {
@@ -401,6 +414,7 @@ function PropertiesPage() {
               isSaleView && RENTAL_ONLY_CATEGORIES.includes(category);
             const active = selectedCategory === category;
             const slug = category.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+            const catLabel = getCategoryLabel(category, t);
             return (
               <button
                 key={category}
@@ -409,11 +423,11 @@ function PropertiesPage() {
                 disabled={disabled}
                 className={`filter-pill ${active ? 'pill-active' : ''} ${disabled ? 'pill-disabled' : ''}`}
                 onClick={() => handleCategorySelect(category)}
-                title={disabled ? 'PG / Hostel is available for rent only' : category}
+                title={disabled ? t('properties.pgRentOnlyTooltip') : catLabel}
               >
-                {category} ({countByCat(category)})
+                {catLabel} ({countByCat(category)})
                 {RENTAL_ONLY_CATEGORIES.includes(category) && (
-                  <span className="pill-sub-tag">Rent only</span>
+                  <span className="pill-sub-tag">{t('properties.rentOnlySubTag')}</span>
                 )}
               </button>
             );
@@ -423,13 +437,13 @@ function PropertiesPage() {
         {/* 3. Location Search & Budget Filters */}
         <div className="filter-inputs-grid">
           <div className="input-group location-group">
-            <label htmlFor="prop-location">Location (City, Locality, Pincode)</label>
+            <label htmlFor="prop-location">{t('properties.locationLabel')}</label>
             <div className="input-with-icon">
               <span className="field-icon">📍</span>
               <input
                 id="prop-location"
                 type="text"
-                placeholder="Search city, locality, address, or pincode (e.g. Adajan, Vesu, 395009)..."
+                placeholder={t('properties.locationPlaceholder')}
                 value={locationSearch}
                 onChange={(e) => updateFilterParam('location', e.target.value, { replace: true })}
               />
@@ -438,7 +452,7 @@ function PropertiesPage() {
                   type="button"
                   className="clear-input-btn"
                   onClick={() => updateFilterParam('location', '', { replace: true })}
-                  aria-label="Clear location search"
+                  aria-label={t('properties.clearLocationAria')}
                 >
                   &times;
                 </button>
@@ -448,7 +462,11 @@ function PropertiesPage() {
 
           <div className="input-group budget-input-group">
             <label htmlFor="min-rent">
-              {isSaleView ? 'Min Price (₹)' : transactionType === TRANSACTION_TYPES.RENT ? 'Min Rent (₹/mo)' : 'Min Budget (₹)'}
+              {isSaleView
+                ? t('properties.minPriceLabel')
+                : transactionType === TRANSACTION_TYPES.RENT
+                  ? t('properties.minRentLabel')
+                  : t('properties.minBudgetLabel')}
             </label>
             <div className="input-with-currency">
               <span className="currency-symbol">₹</span>
@@ -470,7 +488,7 @@ function PropertiesPage() {
                   onClick={() =>
                     updateFilterParam('min', '', { replace: true, clearLegacyKey: 'minRent' })
                   }
-                  aria-label="Clear minimum budget"
+                  aria-label={t('properties.clearMinAria')}
                 >
                   &times;
                 </button>
@@ -480,7 +498,11 @@ function PropertiesPage() {
 
           <div className="input-group budget-input-group">
             <label htmlFor="max-rent">
-              {isSaleView ? 'Max Price (₹)' : transactionType === TRANSACTION_TYPES.RENT ? 'Max Rent (₹/mo)' : 'Max Budget (₹)'}
+              {isSaleView
+                ? t('properties.maxPriceLabel')
+                : transactionType === TRANSACTION_TYPES.RENT
+                  ? t('properties.maxRentLabel')
+                  : t('properties.maxBudgetLabel')}
             </label>
             <div className="input-with-currency">
               <span className="currency-symbol">₹</span>
@@ -489,7 +511,7 @@ function PropertiesPage() {
                 type="number"
                 min="0"
                 step={isSaleView ? '50000' : '500'}
-                placeholder={isSaleView ? 'e.g. 5000000' : 'e.g. 20000'}
+                placeholder={isSaleView ? t('properties.maxPlaceholderSale') : t('properties.maxPlaceholderRent')}
                 value={maxRent}
                 onChange={(e) =>
                   updateFilterParam('max', e.target.value, { replace: true, clearLegacyKey: 'maxRent' })
@@ -502,7 +524,7 @@ function PropertiesPage() {
                   onClick={() =>
                     updateFilterParam('max', '', { replace: true, clearLegacyKey: 'maxRent' })
                   }
-                  aria-label="Clear maximum budget"
+                  aria-label={t('properties.clearMaxAria')}
                 >
                   &times;
                 </button>
@@ -514,16 +536,16 @@ function PropertiesPage() {
         {/* Quick Budget Presets */}
         <div className="budget-presets-row">
           <span className="presets-label">
-            {isSaleView ? 'Purchase Budgets:' : 'Popular Rent Budgets:'}
+            {isSaleView ? t('properties.purchaseBudgetsLabel') : t('properties.popularRentBudgetsLabel')}
           </span>
           {presets.map((preset) => (
             <button
-              key={preset.label}
+              key={preset.key}
               type="button"
               className={`preset-btn ${minRent === preset.min && maxRent === preset.max ? 'preset-active' : ''}`}
               onClick={() => handleBudgetPreset(preset.min, preset.max)}
             >
-              {preset.label}
+              {t(preset.key)}
             </button>
           ))}
           {(minRent || maxRent) && (
@@ -532,7 +554,7 @@ function PropertiesPage() {
               className="clear-budget-link"
               onClick={() => handleBudgetPreset('', '')}
             >
-              Clear Budget
+              {t('properties.clearBudget')}
             </button>
           )}
         </div>
@@ -550,7 +572,7 @@ function PropertiesPage() {
         {loading ? (
           <div className="properties-loading-state">
             <div className="spinner"></div>
-            <p>Loading verified property listings...</p>
+            <p>{t('properties.loadingSpaces')}</p>
           </div>
         ) : filteredProperties.length > 0 ? (
           <div className="listings-grid">
@@ -568,11 +590,11 @@ function PropertiesPage() {
         ) : (
           <div className="empty-listings-state">
             <div className="empty-icon">🔍</div>
-            <h3>No Properties Match Your Search</h3>
+            <h3>{t('properties.emptyTitle')}</h3>
             <p>
               {validationError
-                ? 'Please correct the budget range above to view properties.'
-                : 'No properties found matching your selected category, location, availability, or budget criteria.'}
+                ? t('properties.emptyFixBudget')
+                : t('properties.emptyNoMatch')}
             </p>
             <div className="empty-state-actions">
               <button
@@ -580,7 +602,7 @@ function PropertiesPage() {
                 className="reset-filters-btn"
                 onClick={handleResetFilters}
               >
-                Reset All Filters
+                {t('properties.resetAllFilters')}
               </button>
             </div>
           </div>

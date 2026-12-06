@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
+import { getUserRoleLabel, localizeStorageError } from '../utils/languageUtils';
 import { USER_ROLES } from '../constants/propertyConstants';
 import {
   uploadProfileImage,
@@ -14,6 +16,7 @@ import './ProfilePage.css';
 
 function ProfileFormContent({ user, profile, updateProfile, logout }) {
   const navigate = useNavigate();
+  const { t } = useLanguage();
 
   const [fullName, setFullName] = useState(
     () => profile?.fullName || user?.displayName || ''
@@ -56,9 +59,9 @@ function ProfileFormContent({ user, profile, updateProfile, logout }) {
 
       setProfileImage(uploaded.url);
       setProfileImagePath(uploaded.path);
-      setStatusMsg({ type: 'success', text: 'Profile photo updated securely.' });
+      setStatusMsg({ type: 'success', text: t('profile.avatarUploaded') });
     } catch (err) {
-      setStatusMsg({ type: 'error', text: err.message || 'Unable to upload profile photo.' });
+      setStatusMsg({ type: 'error', text: localizeStorageError(err, t) || t('profile.errUploadFailed') });
     } finally {
       setPhotoBusy(false);
     }
@@ -77,9 +80,9 @@ function ProfileFormContent({ user, profile, updateProfile, logout }) {
       }
       setProfileImage('');
       setProfileImagePath('');
-      setStatusMsg({ type: 'success', text: 'Profile photo removed.' });
+      setStatusMsg({ type: 'success', text: t('profile.avatarRemoved') });
     } catch (err) {
-      setStatusMsg({ type: 'error', text: err.message || 'Unable to remove profile photo.' });
+      setStatusMsg({ type: 'error', text: err.message || t('profile.errRemoveFailed') });
     } finally {
       setPhotoBusy(false);
     }
@@ -90,22 +93,22 @@ function ProfileFormContent({ user, profile, updateProfile, logout }) {
     setStatusMsg({ type: '', text: '' });
 
     if (!fullName.trim() || fullName.trim().length < 2) {
-      setStatusMsg({ type: 'error', text: 'Full Name must be at least 2 characters.' });
+      setStatusMsg({ type: 'error', text: t('profile.errNameMin') });
       return;
     }
 
     const digits = phoneNumber.replace(/[^0-9]/g, '');
     if (phoneNumber.trim() && digits.length < 10) {
-      setStatusMsg({ type: 'error', text: 'Please enter a valid 10-digit phone number.' });
+      setStatusMsg({ type: 'error', text: t('profile.errPhoneInvalid') });
       return;
     }
 
     setSaving(true);
     try {
       await updateProfile({ fullName, phoneNumber, role });
-      setStatusMsg({ type: 'success', text: 'Your profile has been updated securely.' });
+      setStatusMsg({ type: 'success', text: t('profile.saveSuccess') });
     } catch (err) {
-      setStatusMsg({ type: 'error', text: err.message || 'Could not update profile.' });
+      setStatusMsg({ type: 'error', text: err.message || t('profile.errSaveFailed') });
     } finally {
       setSaving(false);
     }
@@ -131,19 +134,23 @@ function ProfileFormContent({ user, profile, updateProfile, logout }) {
               )}
             </div>
             <div>
-              <h1 className="profile-title">{fullName || 'My Account'}</h1>
-              <p className="profile-email">{user?.email}</p>
+              <h1 className="profile-title">{fullName || t('profile.myAccountFallback')}</h1>
+              <p className="profile-email" dir="ltr">{user?.email}</p>
               <div className="profile-photo-controls">
                 <label
                   htmlFor="profile-photo-input"
                   className="profile-photo-btn"
                   title={
                     storageStatus.isConfigured
-                      ? 'Upload JPEG, PNG, or WebP (max 2 MB)'
-                      : 'Storage bucket not configured'
+                      ? t('profile.photoTooltipConfigured')
+                      : t('profile.photoTooltipNotConfigured')
                   }
                 >
-                  {photoBusy ? 'Uploading...' : profileImage ? 'Change Photo' : 'Upload Photo'}
+                  {photoBusy
+                    ? t('profile.uploadingPhotoBtn')
+                    : profileImage
+                      ? t('profile.changePhotoBtn')
+                      : t('profile.uploadPhotoBtn')}
                 </label>
                 <input
                   id="profile-photo-input"
@@ -160,7 +167,7 @@ function ProfileFormContent({ user, profile, updateProfile, logout }) {
                     onClick={handleRemovePhoto}
                     disabled={photoBusy}
                   >
-                    Remove
+                    {t('profile.removePhotoBtn')}
                   </button>
                 )}
               </div>
@@ -173,7 +180,7 @@ function ProfileFormContent({ user, profile, updateProfile, logout }) {
             id="profile-logout-btn"
             onClick={handleLogout}
           >
-            Log Out
+            {t('profile.logoutBtn')}
           </button>
         </div>
 
@@ -189,7 +196,7 @@ function ProfileFormContent({ user, profile, updateProfile, logout }) {
 
         <form className="profile-form" onSubmit={handleSave}>
           <div className="auth-field">
-            <label htmlFor="profile-name">Full Name</label>
+            <label htmlFor="profile-name">{t('profile.fullNameLabel')}</label>
             <input
               id="profile-name"
               type="text"
@@ -200,18 +207,19 @@ function ProfileFormContent({ user, profile, updateProfile, logout }) {
           </div>
 
           <div className="auth-field">
-            <label htmlFor="profile-phone">Private Phone Number</label>
+            <label htmlFor="profile-phone">{t('profile.phoneLabel')}</label>
             <input
               id="profile-phone"
               type="tel"
-              placeholder="+91 98765 43210"
+              dir="ltr"
+              placeholder={t('profile.phonePlaceholder')}
               value={phoneNumber}
               onChange={(e) => setPhoneNumber(e.target.value)}
             />
           </div>
 
           <div className="auth-field">
-            <label>Primary Role Focus</label>
+            <label>{t('profile.primaryRoleLabel')}</label>
             <div className="role-selector-grid">
               {USER_ROLES.map((item) => (
                 <button
@@ -220,22 +228,23 @@ function ProfileFormContent({ user, profile, updateProfile, logout }) {
                   className={`role-option-btn ${role === item.id ? 'selected' : ''}`}
                   onClick={() => setRole(item.id)}
                 >
-                  {item.label}
+                  {getUserRoleLabel(item.id, t)}
                 </button>
               ))}
             </div>
           </div>
 
           <p className="profile-note">
-            🔒 <strong>Privacy Guarantee:</strong> Your profile email, phone number, and profile photo are stored privately under <code>users/{user?.uid}</code> and <code>profileImages/{user?.uid}</code>. They are never exposed publicly unless you opt in on a specific listing.
+            {t('profile.privacyNotePrefix')} <strong>{t('profile.privacyNoteStrong')}</strong>{' '}
+            {t('profile.privacyNoteBody')}
           </p>
 
           <div className="profile-actions">
             <button type="submit" className="profile-save-btn" disabled={saving}>
-              {saving ? 'Saving...' : 'Save Profile'}
+              {saving ? t('profile.savingBtn') : t('profile.saveProfileBtn')}
             </button>
             <Link to="/dashboard" className="profile-back-link">
-              Go to Dashboard &rarr;
+              {t('profile.goToDashboardLink')} <span className="rtl-flip-icon" aria-hidden="true">→</span>
             </Link>
           </div>
         </form>

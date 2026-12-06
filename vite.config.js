@@ -29,6 +29,27 @@ export default defineConfig({
               return 'vendor-react';
             }
           }
+          if (id.includes('/src/i18n/')) {
+            if (
+              id.endsWith('/hi.js') ||
+              id.endsWith('/bn.js') ||
+              id.endsWith('/te.js') ||
+              id.endsWith('/mr.js') ||
+              id.endsWith('/ta.js')
+            ) {
+              return 'i18n-pack-a';
+            }
+            if (
+              id.endsWith('/gu.js') ||
+              id.endsWith('/kn.js') ||
+              id.endsWith('/ml.js') ||
+              id.endsWith('/pa.js') ||
+              id.endsWith('/ur.js')
+            ) {
+              return 'i18n-pack-b';
+            }
+            return 'i18n-core';
+          }
           return undefined;
         },
       },

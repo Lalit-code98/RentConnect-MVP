@@ -1,6 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
 import { getProperties } from '../services/propertyService';
 import { getUserFavoriteIds, removeFavorite } from '../services/favoriteService';
 import PropertyCard from '../components/PropertyCard';
@@ -10,6 +11,11 @@ import './PropertiesPage.css';
 
 function FavoritesPage() {
   const { user } = useAuth();
+  const { t } = useLanguage();
+  const tRef = useRef(t);
+  useEffect(() => {
+    tRef.current = t;
+  }, [t]);
   const [favoriteProperties, setFavoriteProperties] = useState([]);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
@@ -36,7 +42,7 @@ function FavoritesPage() {
         }
       } catch (err) {
         if (isMounted) {
-          setErrorMsg(err.message || 'Unable to load your saved properties.');
+          setErrorMsg(err.message || tRef.current('favorites.errLoad'));
         }
       } finally {
         if (isMounted) {
@@ -59,7 +65,7 @@ function FavoritesPage() {
       await removeFavorite(user.uid, property.id);
       setFavoriteProperties((prev) => prev.filter((item) => item.id !== property.id));
     } catch (err) {
-      setErrorMsg(err.message || 'Could not remove favorite.');
+      setErrorMsg(err.message || t('favorites.errRemove'));
     } finally {
       setBusyId('');
     }
@@ -69,14 +75,14 @@ function FavoritesPage() {
     <div className="container dashboard-page">
       <div className="dashboard-header">
         <div>
-          <h1 className="dashboard-title">Saved Properties</h1>
+          <h1 className="dashboard-title">{t('favorites.title')}</h1>
           <p className="dashboard-subtitle">
-            Your private shortlist of rental and sale listings ({favoriteProperties.length}).
+            {t('favorites.subtitle', { count: favoriteProperties.length })}
           </p>
         </div>
 
         <Link to="/properties" className="btn-secondary-link">
-          Browse More Properties &rarr;
+          {t('favorites.browseMoreLink')} <span className="rtl-flip-icon" aria-hidden="true">→</span>
         </Link>
       </div>
 
@@ -90,7 +96,7 @@ function FavoritesPage() {
       {loading ? (
         <div className="properties-loading-state">
           <div className="spinner"></div>
-          <p>Loading your saved properties...</p>
+          <p>{t('favorites.loading')}</p>
         </div>
       ) : favoriteProperties.length > 0 ? (
         <div className="listings-grid">
@@ -107,12 +113,12 @@ function FavoritesPage() {
         </div>
       ) : (
         <div className="dashboard-empty">
-          <h3>No Saved Properties Yet</h3>
+          <h3>{t('favorites.emptyTitle')}</h3>
           <p style={{ color: 'var(--text-secondary)', maxWidth: 420 }}>
-            Click the heart icon on any commercial shop, room, PG, flat, or house to save it here for quick comparison.
+            {t('favorites.emptyDesc')}
           </p>
           <Link to="/properties" className="btn-primary-add">
-            Explore Marketplace
+            {t('favorites.exploreBtn')}
           </Link>
         </div>
       )}

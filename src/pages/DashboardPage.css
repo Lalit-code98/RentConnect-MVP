@@ -289,7 +289,7 @@
   color: var(--tint-danger-text);
   border-color: var(--tint-danger-border);
   background-color: var(--tint-danger-bg);
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 
 /* Visit Requests List */

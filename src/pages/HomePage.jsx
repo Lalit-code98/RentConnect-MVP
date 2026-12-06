@@ -6,11 +6,14 @@ import {
   TRANSACTION_TYPES,
   RENTAL_ONLY_CATEGORIES,
 } from '../constants/propertyConstants';
+import { useLanguage } from '../context/LanguageContext';
+import { getCategoryLabel } from '../utils/languageUtils';
 import { getProperties, mockProperties } from '../services/propertyService';
 import { normalizeProperty, matchesCategoryFilter } from '../utils/propertyNormalizer';
 import './HomePage.css';
 
 function HomePage() {
+  const { t } = useLanguage();
   const [locationQuery, setLocationQuery] = useState('');
   const [intent, setIntent] = useState(TRANSACTION_TYPES.RENT);
   const [properties, setProperties] = useState(() =>
@@ -67,16 +70,15 @@ function HomePage() {
       <section className="hero-section">
         <div className="container hero-wrapper">
           <h1 className="hero-heading">
-            Find the Right <span className="highlight">Space for You</span>
+            {t('home.heroPrefix')} <span className="highlight">{t('home.heroHighlight')}</span>
           </h1>
 
           <p className="hero-subtitle">
-            RentConnect connects property owners directly with individuals and businesses looking
-            to rent or buy commercial shops, rooms, PGs, flats, and houses with zero middlemen.
+            {t('home.heroSubtitle')}
           </p>
 
           {/* Rent / Buy Intent Toggle */}
-          <div className="hero-intent-tabs" role="tablist" aria-label="Property transaction type">
+          <div className="hero-intent-tabs" role="tablist" aria-label={t('home.intentAria')}>
             <button
               type="button"
               id="home-intent-rent"
@@ -85,7 +87,7 @@ function HomePage() {
               className={`intent-tab-btn ${intent === TRANSACTION_TYPES.RENT ? 'active' : ''}`}
               onClick={() => setIntent(TRANSACTION_TYPES.RENT)}
             >
-              For Rent
+              {t('home.forRent')}
             </button>
             <button
               type="button"
@@ -95,7 +97,7 @@ function HomePage() {
               className={`intent-tab-btn ${intent === TRANSACTION_TYPES.SALE ? 'active' : ''}`}
               onClick={() => setIntent(TRANSACTION_TYPES.SALE)}
             >
-              For Sale (Buy)
+              {t('home.forSaleBuy')}
             </button>
           </div>
 
@@ -112,7 +114,7 @@ function HomePage() {
                 type="text"
                 id="location-search"
                 className="location-input"
-                placeholder="Search city, locality, or pincode (e.g. Adajan, Vesu, Surat, 395009)..."
+                placeholder={t('home.locationPlaceholder')}
                 value={locationQuery}
                 onChange={(e) => setLocationQuery(e.target.value)}
               />
@@ -122,19 +124,19 @@ function HomePage() {
                 <circle cx="11" cy="11" r="8" />
                 <line x1="21" y1="21" x2="16.65" y2="16.65" />
               </svg>
-              Search Property
+              {t('home.searchProperty')}
             </button>
           </form>
         </div>
       </section>
 
-      {/* Primary Category Cards (Preserving Core Commercial & Room/PG Entrypoints + Full Category Strip) */}
+      {/* Primary Category Cards */}
       <section className="categories-section container">
         <div className="section-header">
-          <span className="section-tag">Rental & Sale Categories</span>
-          <h2 className="section-title">What type of space are you looking for?</h2>
+          <span className="section-tag">{t('home.sectionTag')}</span>
+          <h2 className="section-title">{t('home.sectionTitle')}</h2>
           <p className="section-desc">
-            Select a category to browse verified spaces for rent or purchase across every budget
+            {t('home.sectionDesc')}
           </p>
         </div>
 
@@ -158,20 +160,20 @@ function HomePage() {
                   <path d="M7 12h5" />
                 </svg>
               </div>
-              <span className="category-badge shop-badge">Commercial • Rent / Buy</span>
+              <span className="category-badge shop-badge">{t('home.commercialBadge')}</span>
             </div>
 
             <div className="card-body">
-              <h3 className="card-title">Find a Commercial Shop</h3>
+              <h3 className="card-title">{t('home.commercialTitle')}</h3>
               <p className="card-description">
-                Explore retail shops, showrooms, boutique stores, clinics, and offices available for rent or sale.
+                {t('home.commercialDesc')}
               </p>
             </div>
 
             <div className="card-footer">
               <span className="card-action-link">
-                Browse Commercial Shops ({countForCategory(CATEGORIES.COMMERCIAL)})
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                {t('home.browseCommercial', { count: countForCategory(CATEGORIES.COMMERCIAL) })}
+                <svg className="rtl-flip-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                   <line x1="5" y1="12" x2="19" y2="12" />
                   <polyline points="12 5 19 12 12 19" />
                 </svg>
@@ -199,20 +201,22 @@ function HomePage() {
                   <path d="M6 8v9" />
                 </svg>
               </div>
-              <span className="category-badge room-badge">Residential • Rent Only (PG)</span>
+              <span className="category-badge room-badge">{t('home.roomBadge')}</span>
             </div>
 
             <div className="card-body">
-              <h3 className="card-title">Find a Room / PG</h3>
+              <h3 className="card-title">{t('home.roomTitle')}</h3>
               <p className="card-description">
-                Discover furnished single & shared rooms, student hostels, and PG accommodations with meals and WiFi.
+                {t('home.roomDesc')}
               </p>
             </div>
 
             <div className="card-footer">
               <span className="card-action-link">
-                Browse Rooms & PGs ({countForCategory(CATEGORIES.ROOM) + countForCategory(CATEGORIES.PG_HOSTEL)})
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                {t('home.browseRoomsPgs', {
+                  count: countForCategory(CATEGORIES.ROOM) + countForCategory(CATEGORIES.PG_HOSTEL),
+                })}
+                <svg className="rtl-flip-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                   <line x1="5" y1="12" x2="19" y2="12" />
                   <polyline points="12 5 19 12 12 19" />
                 </svg>
@@ -222,10 +226,11 @@ function HomePage() {
         </div>
 
         {/* All 5 Marketplace Categories Strip */}
-        <div className="all-categories-strip" aria-label="Browse all five property categories">
+        <div className="all-categories-strip" aria-label={t('home.allCategoriesAria')}>
           {ALL_CATEGORIES.map((category) => {
             const isRentalOnly = RENTAL_ONLY_CATEGORIES.includes(category);
             const disabledForBuy = intent === TRANSACTION_TYPES.SALE && isRentalOnly;
+            const catLabel = getCategoryLabel(category, t);
             return (
               <button
                 key={category}
@@ -233,11 +238,17 @@ function HomePage() {
                 className={`category-chip-card ${disabledForBuy ? 'chip-disabled' : ''}`}
                 disabled={disabledForBuy}
                 onClick={() => handleCategoryClick(category)}
-                title={disabledForBuy ? 'PG / Hostel is available for rent only' : `Browse ${category}`}
+                title={
+                  disabledForBuy
+                    ? t('home.pgRentOnlyTooltip')
+                    : t('home.browseCategoryTooltip', { category: catLabel })
+                }
               >
-                <span className="chip-cat-name">{category}</span>
+                <span className="chip-cat-name">{catLabel}</span>
                 <span className="chip-cat-meta">
-                  {disabledForBuy ? 'Rent Only' : `${countForCategory(category)} listings`}
+                  {disabledForBuy
+                    ? t('home.rentOnlyTag')
+                    : t('home.listingsCount', { count: countForCategory(category) })}
                 </span>
               </button>
             );
@@ -251,22 +262,22 @@ function HomePage() {
           <div className="preview-item">
             <div className="preview-icon">📍</div>
             <div className="preview-text">
-              <h4>City, Locality & Pincode Search</h4>
-              <p>Filter properties by city, neighborhood, full address, or 6-digit pincode</p>
+              <h4>{t('home.feature1Title')}</h4>
+              <p>{t('home.feature1Desc')}</p>
             </div>
           </div>
           <div className="preview-item">
             <div className="preview-icon">💰</div>
             <div className="preview-text">
-              <h4>Rent & Purchase Budgets</h4>
-              <p>Switch seamlessly between monthly rent budgets and property purchase prices</p>
+              <h4>{t('home.feature2Title')}</h4>
+              <p>{t('home.feature2Desc')}</p>
             </div>
           </div>
           <div className="preview-item">
             <div className="preview-icon">📅</div>
             <div className="preview-text">
-              <h4>Verified Visit Requests</h4>
-              <p>Save favorites, book on-site visits, and track owner confirmations in real time</p>
+              <h4>{t('home.feature3Title')}</h4>
+              <p>{t('home.feature3Desc')}</p>
             </div>
           </div>
         </div>

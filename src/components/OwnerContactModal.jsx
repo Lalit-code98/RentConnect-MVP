@@ -5,9 +5,16 @@ import {
   TRANSACTION_TYPES,
   formatINR,
 } from '../constants/propertyConstants';
+import { useLanguage } from '../context/LanguageContext';
+import {
+  getCategoryLabel,
+  getFurnishingLabel,
+  getTransactionLabel,
+} from '../utils/languageUtils';
 import './OwnerContactModal.css';
 
 function OwnerContactModal({ property, onClose }) {
+  const { t } = useLanguage();
   if (!property) return null;
 
   const {
@@ -34,7 +41,9 @@ function OwnerContactModal({ property, onClose }) {
 
   const numericPrice = price ?? rent ?? 0;
   const isSale = transactionType === TRANSACTION_TYPES.SALE;
-  const displayName = publicOwnerName || ownerName || 'Property Owner';
+  const displayName = publicOwnerName || ownerName || t('common.ownerFallback');
+  const categoryLabel = getCategoryLabel(category, t);
+  const transactionLabel = getTransactionLabel(transactionType, t);
   const isShop = category === CATEGORIES.COMMERCIAL;
   const amenitiesStr =
     Array.isArray(amenities) && amenities.length > 0
@@ -47,53 +56,53 @@ function OwnerContactModal({ property, onClose }) {
         <div className="modal-header">
           <div>
             <span className={`modal-category-badge ${isShop ? 'badge-commercial' : 'badge-room'}`}>
-              {category} • {isSale ? 'For Sale' : 'For Rent'}
+              {categoryLabel} • {transactionLabel}
             </span>
             <h3 className="modal-property-title">{title}</h3>
             <p className="modal-property-location">📍 {location}</p>
           </div>
-          <button className="modal-close-btn" onClick={onClose} aria-label="Close modal">
+          <button className="modal-close-btn" onClick={onClose} aria-label={t('contactModal.closeModalAria')}>
             &times;
           </button>
         </div>
 
         <div className="modal-price-box">
-          <span className="price-label">{isSale ? 'Sale Price' : 'Monthly Rent'}</span>
-          <span className="price-value">
+          <span className="price-label">{isSale ? t('details.askingSalePrice') : t('details.monthlyRent')}</span>
+          <span className="price-value ltr-isolate" dir="ltr">
             {formatINR(numericPrice)}
-            {!isSale && <small> / month</small>}
+            {!isSale && <small> / {t('common.perMonthShort')}</small>}
           </span>
         </div>
 
         <div className="modal-details-summary">
           {(sizeSqFt || details?.area) && (
             <span className="modal-spec-item">
-              📐 Area: <strong>{sizeSqFt ? `${sizeSqFt} sq.ft` : details.area}</strong>
+              📐 {t('contactModal.areaLabel')} <strong>{sizeSqFt ? `${sizeSqFt} ${t('common.sqFt')}` : details.area}</strong>
             </span>
           )}
           {(roomType || details?.roomType) && (
             <span className="modal-spec-item">
-              🛏️ Type: <strong>{roomType || details.roomType}</strong>
+              🛏️ {t('contactModal.typeLabel')} <strong>{roomType || details.roomType}</strong>
             </span>
           )}
           {furnishing && (
             <span className="modal-spec-item">
-              🛋️ Furnishing: <strong>{furnishing}</strong>
+              🛋️ {t('contactModal.furnishingLabel')} <strong>{getFurnishingLabel(furnishing, t)}</strong>
             </span>
           )}
           {floor && (
             <span className="modal-spec-item">
-              🏢 Floor: <strong>{floor}</strong>
+              🏢 {t('contactModal.floorLabel')} <strong>{floor}</strong>
             </span>
           )}
           {suitableFor && (
             <span className="modal-spec-item">
-              🎯 Suitable: <strong>{suitableFor}</strong>
+              🎯 {t('contactModal.suitableLabel')} <strong>{suitableFor}</strong>
             </span>
           )}
           {amenitiesStr && (
             <span className="modal-spec-item">
-              ✨ Amenities: <strong>{amenitiesStr}</strong>
+              ✨ {t('contactModal.amenitiesLabel')} <strong>{amenitiesStr}</strong>
             </span>
           )}
         </div>
@@ -101,7 +110,7 @@ function OwnerContactModal({ property, onClose }) {
         <div className="owner-profile-card">
           <div className="owner-avatar">{displayName.charAt(0).toUpperCase()}</div>
           <div className="owner-info">
-            <span className="owner-role">Property Owner</span>
+            <span className="owner-role">{t('contactModal.ownerRole')}</span>
             <h4 className="owner-name">{displayName}</h4>
           </div>
         </div>
@@ -116,29 +125,29 @@ function OwnerContactModal({ property, onClose }) {
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
                 </svg>
-                Call Owner ({directPhone})
+                <span dir="ltr">{t('contactModal.callOwnerBtn', { phone: directPhone })}</span>
               </a>
 
               {directEmail && (
                 <a
-                  href={`mailto:${directEmail}?subject=Inquiry regarding ${encodeURIComponent(title)}`}
+                  href={`mailto:${directEmail}?subject=${encodeURIComponent(`${t('contactModal.emailSubjectPrefix')} ${title}`)}`}
                   className="contact-btn email-btn"
                 >
-                  Email Owner
+                  {t('contactModal.emailOwnerBtn')}
                 </a>
               )}
             </>
           ) : (
             <div style={{ textAlign: 'center', fontSize: '0.88rem', color: 'var(--text-secondary)' }}>
               <p style={{ marginBottom: '0.75rem' }}>
-                Direct phone numbers are kept private. Submit an authenticated visit/contact request to connect with the owner.
+                {t('contactModal.privatePhoneNotice')}
               </p>
               <Link
                 to={`/property/${id}`}
                 className="contact-btn phone-btn"
                 onClick={onClose}
               >
-                Open Listing to Book a Visit
+                {t('contactModal.openListingBookBtn')}
               </Link>
             </div>
           )}

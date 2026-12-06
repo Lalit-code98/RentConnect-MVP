@@ -5,21 +5,29 @@
     <link rel="icon" type="image/svg+xml" href="/vite.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>RentConnect | Find Commercial Shops & Rooms/PGs</title>
-    <!-- Google Fonts for clean modern typography matching Figma -->
+    <!-- Google Fonts for English & 10 Indian languages (plus offline system fallbacks in index.css) -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Nastaliq+Urdu:wght@400;600;700&family=Noto+Sans+Arabic:wght@400;600;700&family=Noto+Sans+Bengali:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Noto+Sans+Gujarati:wght@400;500;600;700&family=Noto+Sans+Gurmukhi:wght@400;500;600;700&family=Noto+Sans+Kannada:wght@400;500;600;700&family=Noto+Sans+Malayalam:wght@400;500;600;700&family=Noto+Sans+Tamil:wght@400;500;600;700&family=Noto+Sans+Telugu:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
     <script>
       (function () {
         var theme = 'light';
+        var lang = 'en';
+        var supportedLangs = ['en', 'hi', 'bn', 'te', 'mr', 'ta', 'gu', 'kn', 'ml', 'pa', 'ur'];
         try {
-          var saved = window.localStorage.getItem('rentconnect_theme');
-          if (saved === 'dark' || saved === 'light') {
-            theme = saved;
+          var savedTheme = window.localStorage.getItem('rentconnect_theme');
+          if (savedTheme === 'dark' || savedTheme === 'light') {
+            theme = savedTheme;
+          }
+          var savedLang = window.localStorage.getItem('rentconnect_language');
+          if (savedLang && supportedLangs.indexOf(savedLang) !== -1) {
+            lang = savedLang;
           }
         } catch (e) {}
         document.documentElement.setAttribute('data-theme', theme);
         document.documentElement.style.colorScheme = theme;
+        document.documentElement.lang = lang;
+        document.documentElement.dir = lang === 'ur' ? 'rtl' : 'ltr';
       })();
     </script>
   </head>

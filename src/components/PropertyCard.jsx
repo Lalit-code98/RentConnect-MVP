@@ -6,6 +6,13 @@ import {
   AVAILABILITY_STATUS,
   formatINR,
 } from '../constants/propertyConstants';
+import { useLanguage } from '../context/LanguageContext';
+import {
+  getAvailabilityLabel,
+  getCategoryLabel,
+  getFurnishingLabel,
+  getTransactionLabel,
+} from '../utils/languageUtils';
 import './PropertyCard.css';
 
 function PropertyCard({
@@ -15,6 +22,7 @@ function PropertyCard({
   onToggleFavorite,
   favoriteBusy = false,
 }) {
+  const { t } = useLanguage();
   const {
     id,
     title,
@@ -48,7 +56,10 @@ function PropertyCard({
 
   const fallbackImg = isCommercial ? '/images/shop-placeholder.svg' : '/images/room-placeholder.svg';
   const displayImage = image || (images && images[0]) || fallbackImg;
-  const displayName = publicOwnerName || ownerName || 'Property Owner';
+  const displayName = publicOwnerName || ownerName || t('common.ownerFallback');
+  const categoryLabel = getCategoryLabel(category, t);
+  const transactionLabel = getTransactionLabel(transactionType, t);
+  const furnishingLabel = getFurnishingLabel(furnishing, t);
   const amenitiesText =
     Array.isArray(amenities) && amenities.length > 0
       ? amenities.join(', ')
@@ -71,10 +82,10 @@ function PropertyCard({
 
         <div className="card-top-badges">
           <span className={`category-tag ${isCommercial ? 'tag-commercial' : 'tag-residential'}`}>
-            {category}
+            {categoryLabel}
           </span>
           <span className={`tx-tag ${isSale ? 'tx-sale' : 'tx-rent'}`}>
-            {isSale ? 'For Sale' : 'For Rent'}
+            {transactionLabel}
           </span>
         </div>
 
@@ -85,8 +96,8 @@ function PropertyCard({
             className={`favorite-heart-btn ${isFavorite ? 'is-favorited' : ''}`}
             onClick={() => onToggleFavorite(property)}
             disabled={favoriteBusy}
-            aria-label={isFavorite ? 'Remove from favorites' : 'Save to favorites'}
-            title={isFavorite ? 'Saved in Favorites' : 'Save Property'}
+            aria-label={isFavorite ? t('card.removeFavoriteAria') : t('card.saveFavoriteAria')}
+            title={isFavorite ? t('card.savedInFavoritesTitle') : t('card.savePropertyTitle')}
             id={`fav-btn-${id}`}
           >
             {isFavorite ? '♥' : '♡'}
@@ -94,13 +105,15 @@ function PropertyCard({
         )}
 
         {isUnavailable && (
-          <span className="availability-overlay-badge">Unavailable</span>
+          <span className="availability-overlay-badge">
+            {getAvailabilityLabel(AVAILABILITY_STATUS.UNAVAILABLE, t)}
+          </span>
         )}
 
         {/* INR Price Badge (strictly omits /month for sale listings) */}
-        <div className="rent-badge">
+        <div className="rent-badge" dir="ltr">
           {formatINR(numericPrice)}
-          {!isSale && <small>/month</small>}
+          {!isSale && <small>/{t('common.perMonthShort')}</small>}
         </div>
       </div>
 
@@ -121,21 +134,21 @@ function PropertyCard({
         <div className="property-specs-container">
           {isCommercial ? (
             <div className="spec-item commercial-spec">
-              <span className="spec-label">Shop Size:</span>
+              <span className="spec-label">{t('card.shopSizeLabel')}</span>
               <strong className="spec-value highlight-spec">
-                📐 {sizeSqFt ? `${sizeSqFt} sq.ft` : details?.area || 'N/A'}
+                📐 {sizeSqFt ? `${sizeSqFt} ${t('common.sqFt')}` : details?.area || t('common.notAvailableShort')}
               </strong>
-              {furnishing && <span className="spec-sub">({furnishing})</span>}
+              {furnishing && <span className="spec-sub">({furnishingLabel})</span>}
             </div>
           ) : isRoomOrPg ? (
             <div className="residential-specs">
               <div className="spec-item">
-                <span className="spec-label">Room Type:</span>
-                <strong className="spec-value">🛏️ {roomType || details?.roomType || category}</strong>
+                <span className="spec-label">{t('card.roomTypeLabel')}</span>
+                <strong className="spec-value">🛏️ {roomType || details?.roomType || categoryLabel}</strong>
               </div>
               {amenitiesText && (
                 <div className="spec-item facilities-spec">
-                  <span className="spec-label">Facilities:</span>
+                  <span className="spec-label">{t('card.facilitiesLabel')}</span>
                   <span className="spec-facilities-text" title={amenitiesText}>
                     ✨ {amenitiesText}
                   </span>
@@ -147,21 +160,21 @@ function PropertyCard({
             <div className="residential-specs">
               <div className="spec-item">
                 {bedrooms != null && (
-                  <strong className="spec-value">🛏️ {bedrooms} BHK</strong>
+                  <strong className="spec-value">🛏️ {bedrooms} {t('common.bhk')}</strong>
                 )}
                 {bathrooms != null && (
-                  <span className="spec-sub">• {bathrooms} Bath</span>
+                  <span className="spec-sub">• {t('card.bathroomsCount', { count: bathrooms })}</span>
                 )}
                 {sizeSqFt && (
-                  <span className="spec-sub">• {sizeSqFt} sq.ft</span>
+                  <span className="spec-sub">• {sizeSqFt} {t('common.sqFt')}</span>
                 )}
                 {!bedrooms && !sizeSqFt && furnishing && (
-                  <strong className="spec-value">🛋️ {furnishing}</strong>
+                  <strong className="spec-value">🛋️ {furnishingLabel}</strong>
                 )}
               </div>
               {amenitiesText && (
                 <div className="spec-item facilities-spec">
-                  <span className="spec-label">Amenities:</span>
+                  <span className="spec-label">{t('card.amenitiesLabel')}</span>
                   <span className="spec-facilities-text" title={amenitiesText}>
                     ✨ {amenitiesText}
                   </span>
@@ -176,25 +189,26 @@ function PropertyCard({
         </p>
 
         <div className="card-owner-snippet">
-          <span className="owner-label">Owner:</span>
+          <span className="owner-label">{t('card.ownerLabel')}</span>
           <span className="owner-name-text">{displayName}</span>
           {showDirectPhone && directPhone ? (
             <a
               href={`tel:${directPhone.replace(/\s+/g, '')}`}
               className="owner-call-link"
-              title="Call Owner Directly"
+              dir="ltr"
+              title={t('card.callOwnerTitle')}
             >
               📞 {directPhone}
             </a>
           ) : (
-            <span className="owner-private-badge">Contact via Request</span>
+            <span className="owner-private-badge">{t('card.contactViaRequest')}</span>
           )}
         </div>
 
         <div className="card-actions-wrapper">
           <Link to={`/property/${id}`} className="view-details-btn">
-            View Details
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            {t('card.viewDetails')}
+            <svg className="rtl-flip-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <line x1="5" y1="12" x2="19" y2="12" />
               <polyline points="12 5 19 12 12 19" />
             </svg>
@@ -205,9 +219,9 @@ function PropertyCard({
               type="button"
               className="quick-contact-btn"
               onClick={() => onContactClick(property)}
-              title="Owner Contact Details"
+              title={t('card.contactTitle')}
             >
-              Contact
+              {t('card.contactBtn')}
             </button>
           )}
         </div>

@@ -5,6 +5,11 @@ import {
   TRANSACTION_TYPES,
   formatListingPrice,
 } from '../constants/propertyConstants';
+import { useLanguage } from '../context/LanguageContext';
+import {
+  formatLocalizedListingPrice,
+  getVisitSlotLabel,
+} from '../utils/languageUtils';
 import {
   VISIT_TIME_SLOTS,
   createVisitRequest,
@@ -19,6 +24,7 @@ import './BookVisitModal.css';
 
 function BookVisitModalContent({ property, onClose, user, profile, isAuthenticated }) {
   const routerLocation = useLocation();
+  const { t } = useLanguage();
 
   // Initialize fields from any offline draft or loaded profile (unmounts cleanly when closed/switched)
   const [initialDraft] = useState(() => loadVisitDraft(property.id));
@@ -67,7 +73,7 @@ function BookVisitModalContent({ property, onClose, user, profile, isAuthenticat
 
   const numericPrice = price ?? rent ?? 0;
   const isSale = transactionType === TRANSACTION_TYPES.SALE;
-  const displayName = publicOwnerName || ownerName || (owner && owner.name) || 'Property Owner';
+  const displayName = publicOwnerName || ownerName || (owner && owner.name) || t('common.ownerFallback');
   const todayStr = getLocalDateString();
   const isOwnListing = Boolean(user?.uid && property?.ownerId && property.ownerId === user.uid);
 
@@ -75,32 +81,31 @@ function BookVisitModalContent({ property, onClose, user, profile, isAuthenticat
     const newErrors = {};
 
     if (!fullName.trim()) {
-      newErrors.fullName = 'Full Name is required.';
+      newErrors.fullName = t('booking.errFullNameRequired');
     } else if (fullName.trim().length < 2) {
-      newErrors.fullName = 'Name must be at least 2 characters long.';
+      newErrors.fullName = t('booking.errFullNameMin');
     }
 
     if (!phoneNumber.trim()) {
-      newErrors.phoneNumber = 'Phone Number is required.';
+      newErrors.phoneNumber = t('booking.errPhoneRequired');
     } else if (!isValidPhoneNumber(phoneNumber)) {
-      newErrors.phoneNumber = 'Please enter a valid phone number (at least 10 digits).';
+      newErrors.phoneNumber = t('booking.errPhoneInvalid');
     }
 
     if (!visitDate) {
-      newErrors.visitDate = 'Preferred Visit Date is required.';
+      newErrors.visitDate = t('booking.errDateRequired');
     } else if (visitDate < todayStr) {
-      newErrors.visitDate = 'Visit date cannot be in the past.';
+      newErrors.visitDate = t('booking.errDatePast');
     }
 
     if (!visitTime) {
-      newErrors.visitTime = 'Preferred Visit Time is required.';
+      newErrors.visitTime = t('booking.errTimeRequired');
     } else if (visitDate && visitDate >= todayStr) {
       const visitObj = computeVisitDate(visitDate, visitTime);
       if (!visitObj) {
-        newErrors.visitTime = 'Please select a valid visit time slot.';
+        newErrors.visitTime = t('booking.errTimeInvalid');
       } else if (visitObj.getTime() < Date.now()) {
-        newErrors.visitTime =
-          'Selected visit time has already passed. Please choose a future time slot or date.';
+        newErrors.visitTime = t('booking.errTimePassed');
       }
     }
 
@@ -113,7 +118,7 @@ function BookVisitModalContent({ property, onClose, user, profile, isAuthenticat
     setSubmitError('');
 
     if (!isAuthenticated || !user?.uid) {
-      setSubmitError('Please log in to submit your visit request.');
+      setSubmitError(t('booking.errLoginRequired'));
       return;
     }
 
@@ -137,10 +142,7 @@ function BookVisitModalContent({ property, onClose, user, profile, isAuthenticat
       setSubmittedData(savedRecord);
       setIsSubmitted(true);
     } catch (err) {
-      setSubmitError(
-        err.message ||
-          'Unable to save your visit request to Firestore. Your draft has been kept locally—please try again.'
-      );
+      setSubmitError(err.message || t('booking.errSaveFallback'));
     } finally {
       setSubmitting(false);
     }
@@ -170,30 +172,31 @@ function BookVisitModalContent({ property, onClose, user, profile, isAuthenticat
           type="button"
           className="modal-close-btn"
           onClick={handleClose}
-          aria-label="Close booking modal"
+          aria-label={t('booking.closeAria')}
         >
           &times;
         </button>
 
         {!isAuthenticated ? (
           <div className="confirmation-screen" style={{ paddingTop: '0.5rem' }}>
-            <span className="booking-badge">🔒 Account Required</span>
+            <span className="booking-badge">{t('booking.accountRequiredBadge')}</span>
             <h2 id="booking-modal-title" className="booking-modal-title">
-              Sign in to Book a Visit
+              {t('booking.signInToBookTitle')}
             </h2>
             <p className="booking-modal-subtitle">
-              Log in or create a free RentConnect account to submit visit requests and track owner responses in real time.
+              {t('booking.signInToBookSubtitle')}
             </p>
 
-            <div className="property-summary-banner" style={{ width: '100%', textAlign: 'left' }}>
+            <div className="property-summary-banner" style={{ width: '100%' }}>
               <div className="summary-col">
-                <span className="summary-label">Property:</span>
+                <span className="summary-label">{t('booking.propertyLabel')}</span>
                 <strong className="summary-value">{title}</strong>
               </div>
               <div className="summary-col">
-                <span className="summary-label">{isSale ? 'Price:' : 'Monthly Rent:'}</span>
-                <span className="summary-price">
-                  {formatListingPrice(numericPrice, transactionType, rentPeriod)}
+                <span className="summary-label">{isSale ? t('booking.priceLabel') : t('booking.monthlyRentLabel')}</span>
+                <span className="summary-price" dir="ltr">
+                  {formatLocalizedListingPrice(numericPrice, transactionType, rentPeriod, t) ||
+                    formatListingPrice(numericPrice, transactionType, rentPeriod)}
                 </span>
               </div>
             </div>
@@ -205,7 +208,7 @@ function BookVisitModalContent({ property, onClose, user, profile, isAuthenticat
                 className="submit-booking-btn"
                 style={{ flex: 1, textAlign: 'center', textDecoration: 'none' }}
               >
-                Log In
+                {t('booking.logInBtn')}
               </Link>
               <Link
                 to="/signup"
@@ -213,55 +216,55 @@ function BookVisitModalContent({ property, onClose, user, profile, isAuthenticat
                 className="return-details-btn"
                 style={{ flex: 1, textAlign: 'center', textDecoration: 'none' }}
               >
-                Create Account
+                {t('booking.createAccountBtn')}
               </Link>
             </div>
           </div>
         ) : isOwnListing ? (
           <div className="confirmation-screen" style={{ paddingTop: '0.5rem' }} id="own-listing-booking-guard">
-            <span className="booking-badge">🏠 Your Property</span>
+            <span className="booking-badge">{t('booking.ownPropertyBadge')}</span>
             <h2 id="booking-modal-title" className="booking-modal-title">
-              This is your own listing
+              {t('booking.ownListingTitle')}
             </h2>
             <p className="booking-modal-subtitle">
-              Property owners cannot book a visit on their own listing. Manage incoming requests or edit details from your Owner Dashboard.
+              {t('booking.ownListingSubtitle')}
             </p>
             <div className="confirmation-actions" style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', justifyContent: 'center' }}>
               <Link to={`/dashboard/edit/${property.id}`} className="submit-booking-btn" style={{ textDecoration: 'none' }} onClick={handleClose}>
-                Edit Listing
+                {t('booking.editListingBtn')}
               </Link>
               <button type="button" className="return-details-btn" onClick={handleClose}>
-                Close
+                {t('common.close')}
               </button>
             </div>
           </div>
         ) : !isSubmitted ? (
           <>
             <div className="modal-header-section">
-              <span className="booking-badge">📅 Schedule a Property Visit</span>
-              <h2 id="booking-modal-title" className="booking-modal-title">Book a Visit</h2>
+              <span className="booking-badge">{t('booking.scheduleBadge')}</span>
+              <h2 id="booking-modal-title" className="booking-modal-title">{t('booking.bookVisitTitle')}</h2>
               <p className="booking-modal-subtitle">
-                Choose a convenient date and time. Your request is saved securely to Firestore for the owner to respond.
+                {t('booking.bookVisitSubtitle')}
               </p>
             </div>
 
             <div className="property-summary-banner">
               <div className="summary-col">
-                <span className="summary-label">Property:</span>
+                <span className="summary-label">{t('booking.propertyLabel')}</span>
                 <strong className="summary-value" title={title}>{title}</strong>
               </div>
               <div className="summary-col">
-                <span className="summary-label">Location:</span>
+                <span className="summary-label">{t('booking.locationLabel')}</span>
                 <span className="summary-value">📍 {location}</span>
               </div>
               <div className="summary-col">
-                <span className="summary-label">{isSale ? 'Asking Price:' : 'Monthly Rent:'}</span>
-                <span className="summary-price">
-                  {formatListingPrice(numericPrice, transactionType, rentPeriod)}
+                <span className="summary-label">{isSale ? t('booking.askingPriceLabel') : t('booking.monthlyRentLabel')}</span>
+                <span className="summary-price" dir="ltr">
+                  {formatLocalizedListingPrice(numericPrice, transactionType, rentPeriod, t)}
                 </span>
               </div>
               <div className="summary-col">
-                <span className="summary-label">Owner:</span>
+                <span className="summary-label">{t('booking.ownerLabel')}</span>
                 <span className="summary-value">👤 {displayName}</span>
               </div>
             </div>
@@ -277,7 +280,8 @@ function BookVisitModalContent({ property, onClose, user, profile, isAuthenticat
               <div className="storage-info-note" style={{ marginBottom: '1rem' }}>
                 <span className="storage-icon">ℹ️</span>
                 <p>
-                  This is a legacy showcase listing. Your request will still be saved under <strong>My Visits</strong>, and you can also call the owner directly on the details page.
+                  {t('booking.legacyNoteStart')} <strong>{t('booking.legacyNoteStrong')}</strong>
+                  {t('booking.legacyNoteEnd')}
                 </p>
               </div>
             )}
@@ -286,12 +290,12 @@ function BookVisitModalContent({ property, onClose, user, profile, isAuthenticat
               <div className="form-grid">
                 <div className="form-group">
                   <label htmlFor="visitor-name">
-                    Full Name <span className="required-star">*</span>
+                    {t('booking.fullNameLabel')} <span className="required-star">*</span>
                   </label>
                   <input
                     id="visitor-name"
                     type="text"
-                    placeholder="Enter your full name"
+                    placeholder={t('booking.fullNamePlaceholder')}
                     value={fullName}
                     onChange={(e) => {
                       setFullName(e.target.value);
@@ -304,12 +308,13 @@ function BookVisitModalContent({ property, onClose, user, profile, isAuthenticat
 
                 <div className="form-group">
                   <label htmlFor="visitor-phone">
-                    Phone Number <span className="required-star">*</span>
+                    {t('booking.phoneLabel')} <span className="required-star">*</span>
                   </label>
                   <input
                     id="visitor-phone"
                     type="tel"
-                    placeholder="e.g. +91 98765 43210"
+                    dir="ltr"
+                    placeholder={t('booking.phonePlaceholder')}
                     value={phoneNumber}
                     onChange={(e) => {
                       setPhoneNumber(e.target.value);
@@ -322,7 +327,7 @@ function BookVisitModalContent({ property, onClose, user, profile, isAuthenticat
 
                 <div className="form-group">
                   <label htmlFor="visit-date">
-                    Preferred Visit Date <span className="required-star">*</span>
+                    {t('booking.visitDateLabel')} <span className="required-star">*</span>
                   </label>
                   <input
                     id="visit-date"
@@ -340,7 +345,7 @@ function BookVisitModalContent({ property, onClose, user, profile, isAuthenticat
 
                 <div className="form-group">
                   <label htmlFor="visit-time">
-                    Preferred Visit Time <span className="required-star">*</span>
+                    {t('booking.visitTimeLabel')} <span className="required-star">*</span>
                   </label>
                   <select
                     id="visit-time"
@@ -351,12 +356,13 @@ function BookVisitModalContent({ property, onClose, user, profile, isAuthenticat
                     }}
                     className={errors.visitTime ? 'input-error' : ''}
                   >
-                    <option value="">Select a time slot</option>
+                    <option value="">{t('booking.selectTimeSlot')}</option>
                     {VISIT_TIME_SLOTS.map((slot) => {
                       const passed = visitDate === todayStr && isVisitSlotInPast(visitDate, slot.value);
+                      const slotLabel = getVisitSlotLabel(slot.value, t);
                       return (
                         <option key={slot.value} value={slot.value} disabled={passed}>
-                          {passed ? `${slot.label} (Passed)` : slot.label}
+                          {passed ? `${slotLabel} ${t('booking.slotPassedSuffix')}` : slotLabel}
                         </option>
                       );
                     })}
@@ -366,12 +372,12 @@ function BookVisitModalContent({ property, onClose, user, profile, isAuthenticat
 
                 <div className="form-group full-width">
                   <label htmlFor="visit-message">
-                    Additional Message <span className="optional-tag">(Optional)</span>
+                    {t('booking.messageLabel')} <span className="optional-tag">{t('common.optionalTag')}</span>
                   </label>
                   <textarea
                     id="visit-message"
                     rows="3"
-                    placeholder="Any specific questions, preferred meeting point, or requirements..."
+                    placeholder={t('booking.messagePlaceholder')}
                     value={message}
                     onChange={(e) => setMessage(e.target.value)}
                   />
@@ -385,7 +391,7 @@ function BookVisitModalContent({ property, onClose, user, profile, isAuthenticat
                   id="submit-visit-request-btn"
                   disabled={submitting}
                 >
-                  {submitting ? 'Submitting to Firestore...' : 'Submit Visit Request'}
+                  {submitting ? t('booking.submittingBtn') : t('booking.submitBtn')}
                 </button>
               </div>
             </form>
@@ -399,38 +405,40 @@ function BookVisitModalContent({ property, onClose, user, profile, isAuthenticat
               </svg>
             </div>
 
-            <h2 className="confirmation-heading">Your visit request has been submitted successfully!</h2>
+            <h2 className="confirmation-heading">{t('booking.confirmHeading')}</h2>
             <p className="confirmation-subtext">
-              Your visit request is now stored in Firestore with status <strong>Pending</strong>. You can track owner updates under <strong>Visits</strong>.
+              {t('booking.confirmSubtextPrefix')} <strong>{t('enums.visitPending')}</strong>
+              {t('booking.confirmSubtextMiddle')} <strong>{t('nav.visits')}</strong>
+              {t('booking.confirmSubtextEnd')}
             </p>
 
             {submittedData && (
               <div className="confirmation-details-box">
                 <div className="confirm-row">
-                  <span className="confirm-label">Property:</span>
+                  <span className="confirm-label">{t('booking.propertyLabel')}</span>
                   <span className="confirm-value"><strong>{submittedData.propertyTitle}</strong></span>
                 </div>
                 <div className="confirm-row">
-                  <span className="confirm-label">Location:</span>
+                  <span className="confirm-label">{t('booking.locationLabel')}</span>
                   <span className="confirm-value">{submittedData.propertyLocation}</span>
                 </div>
                 <div className="confirm-row">
-                  <span className="confirm-label">Visit Schedule:</span>
-                  <span className="confirm-value highlight-schedule">
-                    📅 {submittedData.visitDate} ({submittedData.visitTime})
+                  <span className="confirm-label">{t('booking.visitScheduleLabel')}</span>
+                  <span className="confirm-value highlight-schedule" dir="ltr">
+                    📅 {submittedData.visitDate} ({getVisitSlotLabel(submittedData.visitTime, t)})
                   </span>
                 </div>
                 <div className="confirm-row">
-                  <span className="confirm-label">Visitor:</span>
-                  <span className="confirm-value">{submittedData.requesterName} • {submittedData.requesterPhone}</span>
+                  <span className="confirm-label">{t('booking.visitorLabel')}</span>
+                  <span className="confirm-value">{submittedData.requesterName} • <span dir="ltr">{submittedData.requesterPhone}</span></span>
                 </div>
                 <div className="confirm-row">
-                  <span className="confirm-label">Property Owner:</span>
+                  <span className="confirm-label">{t('booking.propertyOwnerLabel')}</span>
                   <span className="confirm-value">{submittedData.ownerName}</span>
                 </div>
                 {submittedData.message && (
                   <div className="confirm-row">
-                    <span className="confirm-label">Note:</span>
+                    <span className="confirm-label">{t('booking.noteLabel')}</span>
                     <span className="confirm-value">"{submittedData.message}"</span>
                   </div>
                 )}
@@ -439,7 +447,7 @@ function BookVisitModalContent({ property, onClose, user, profile, isAuthenticat
 
             <div className="confirmation-actions" style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', justifyContent: 'center' }}>
               <Link to="/my-visits" className="submit-booking-btn" style={{ textDecoration: 'none' }} onClick={handleClose}>
-                View My Visits
+                {t('booking.viewMyVisitsBtn')}
               </Link>
               <button
                 type="button"
@@ -447,7 +455,7 @@ function BookVisitModalContent({ property, onClose, user, profile, isAuthenticat
                 onClick={handleClose}
                 id="return-to-details-btn"
               >
-                &larr; Return to Property Details
+                <span aria-hidden="true">←</span> {t('booking.returnToDetailsBtn')}
               </button>
             </div>
           </div>

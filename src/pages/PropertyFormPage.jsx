@@ -1,6 +1,13 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
+import {
+  getAvailabilityLabel,
+  getCategoryLabel,
+  getFurnishingLabel,
+  localizeStorageError,
+} from '../utils/languageUtils';
 import {
   CATEGORIES,
   ALL_CATEGORIES,
@@ -30,6 +37,11 @@ function PropertyFormPage() {
   const { id } = useParams();
   const isEditMode = Boolean(id);
   const { user, profile } = useAuth();
+  const { t } = useLanguage();
+  const tRef = useRef(t);
+  useEffect(() => {
+    tRef.current = t;
+  }, [t]);
   const navigate = useNavigate();
 
   const [loadingInitial, setLoadingInitial] = useState(isEditMode);
@@ -98,13 +110,11 @@ function PropertyFormPage() {
         if (!isMounted) return;
         const prop = res.data;
         if (!prop) {
-          setOwnershipError('Property listing was not found.');
+          setOwnershipError(tRef.current('form.errNotFound'));
           return;
         }
         if (prop.isLegacy || !prop.ownerId || prop.ownerId !== user?.uid) {
-          setOwnershipError(
-            'Access denied: you can only edit property listings that you created.'
-          );
+          setOwnershipError(tRef.current('form.errAccessDenied'));
           return;
         }
 
@@ -138,7 +148,7 @@ function PropertyFormPage() {
         }));
         setSavedImages(imgs);
       } catch (err) {
-        if (isMounted) setOwnershipError(err.message || 'Could not load listing.');
+        if (isMounted) setOwnershipError(err.message || tRef.current('form.errLoadListing'));
       } finally {
         if (isMounted) setLoadingInitial(false);
       }
@@ -172,7 +182,7 @@ function PropertyFormPage() {
 
   const handleTransactionTypeChange = (nextType) => {
     if (!isCategoryAllowedForTransaction(category, nextType)) {
-      setSubmitError(`${category} is strictly rental-only and cannot be listed for sale.`);
+      setSubmitError(t('form.errStrictRentOnly', { category: getCategoryLabel(category, t) }));
       return;
     }
     setSubmitError('');
@@ -190,7 +200,7 @@ function PropertyFormPage() {
 
     const currentTotal = savedImages.length + pendingFiles.length;
     if (currentTotal + files.length > MAX_IMAGES_PER_PROPERTY) {
-      setImageError(`You can attach up to ${MAX_IMAGES_PER_PROPERTY} images per property.`);
+      setImageError(t('form.errMaxImages', { max: MAX_IMAGES_PER_PROPERTY }));
       return;
     }
 
@@ -198,7 +208,7 @@ function PropertyFormPage() {
     for (const file of files) {
       const check = validateImageFile(file);
       if (!check.valid) {
-        setImageError(check.error);
+        setImageError(localizeStorageError(check.error, t));
         return;
       }
       validNext.push({
@@ -232,11 +242,11 @@ function PropertyFormPage() {
     const trimmed = manualImageUrl.trim();
     if (!trimmed) return;
     if (!/^https:\/\/.+/i.test(trimmed)) {
-      setImageError('Please enter a valid https:// image URL.');
+      setImageError(t('form.errHttpsUrl'));
       return;
     }
     if (savedImages.length + pendingFiles.length >= MAX_IMAGES_PER_PROPERTY) {
-      setImageError(`Maximum ${MAX_IMAGES_PER_PROPERTY} images allowed.`);
+      setImageError(t('form.errMaxImagesAllowed', { max: MAX_IMAGES_PER_PROPERTY }));
       return;
     }
     setSavedImages((prev) => [...prev, { url: trimmed, path: '' }]);
@@ -246,43 +256,45 @@ function PropertyFormPage() {
   const validateForm = () => {
     const errs = {};
     if (!title.trim() || title.trim().length < 5) {
-      errs.title = 'Property title must be at least 5 characters.';
+      errs.title = t('form.errTitleMin');
     }
     if (!isCategoryAllowedForTransaction(category, transactionType)) {
-      errs.transactionType = `${category} listings are restricted to For Rent only.`;
+      errs.transactionType = t('form.errCategoryRestricted', {
+        category: getCategoryLabel(category, t),
+      });
     }
     const numPrice = Number(price);
     if (!price || !Number.isFinite(numPrice) || numPrice <= 0) {
       errs.price =
         transactionType === TRANSACTION_TYPES.SALE
-          ? 'Please enter a valid sale price in INR.'
-          : 'Please enter a valid monthly rent in INR.';
+          ? t('form.errValidSalePrice')
+          : t('form.errValidRentPrice');
     }
     if (!city.trim()) {
-      errs.city = 'City is required.';
+      errs.city = t('form.errCityRequired');
     }
     if (!locality.trim()) {
-      errs.locality = 'Locality / area is required.';
+      errs.locality = t('form.errLocalityRequired');
     }
     if (pincode.trim() && !/^\d{6}$/.test(pincode.trim())) {
-      errs.pincode = 'Pincode must be 6 digits.';
+      errs.pincode = t('form.errPincodeDigits');
     }
     if (category === CATEGORIES.COMMERCIAL && (!sizeSqFt || Number(sizeSqFt) <= 0)) {
-      errs.sizeSqFt = 'Commercial shops require size in sq.ft.';
+      errs.sizeSqFt = t('form.errCommercialSize');
     }
     if (
       (category === CATEGORIES.FLAT_APARTMENT || category === CATEGORIES.INDEPENDENT_HOUSE) &&
       (bedrooms === '' || Number(bedrooms) < 0)
     ) {
-      errs.bedrooms = 'Please specify bedrooms (BHK) for flats and houses.';
+      errs.bedrooms = t('form.errBedroomsRequired');
     }
     if (!description.trim() || description.trim().length < 15) {
-      errs.description = 'Description must be at least 15 characters.';
+      errs.description = t('form.errDescriptionMin');
     }
     if (showDirectPhone) {
       const digits = publicOwnerPhone.replace(/[^0-9]/g, '');
       if (digits.length < 10) {
-        errs.publicOwnerPhone = 'Enter a valid 10-digit phone number or disable direct phone display.';
+        errs.publicOwnerPhone = t('form.errPublicPhoneInvalid');
       }
     }
 
@@ -297,7 +309,7 @@ function PropertyFormPage() {
 
     if (!validateForm()) return;
     if (!user?.uid) {
-      setSubmitError('You must be signed in to publish a property.');
+      setSubmitError(t('form.errSignInRequired'));
       return;
     }
 
@@ -347,7 +359,7 @@ function PropertyFormPage() {
         imagePaths,
       };
 
-      const ownerDisplayName = profile?.fullName || user.displayName || 'Property Owner';
+      const ownerDisplayName = profile?.fullName || user.displayName || t('common.ownerFallback');
 
       if (isEditMode) {
         await updateProperty(id, formPayload, user.uid, ownerDisplayName);
@@ -374,7 +386,7 @@ function PropertyFormPage() {
           newlyUploadedRecords.map((rec) => deletePropertyImageByPath(rec.path, user.uid))
         );
       }
-      setSubmitError(err.message || 'Could not save property listing.');
+      setSubmitError(localizeStorageError(err, t) || t('form.errSaveListing'));
     } finally {
       setSubmitting(false);
       setUploadProgress(null);
@@ -387,14 +399,14 @@ function PropertyFormPage() {
       id: id || 'preview',
       schemaVersion: 2,
       ownerId: user?.uid || 'preview-owner',
-      title: title || 'Sample Property Title',
+      title: title || t('form.previewSampleTitle'),
       category,
       transactionType,
       price: Number(price) || 0,
       securityDeposit: securityDeposit ? Number(securityDeposit) : null,
       location: {
-        city: city || 'Surat',
-        locality: locality || 'Locality',
+        city: city || t('form.previewDefaultCity'),
+        locality: locality || t('form.previewDefaultLocality'),
         fullAddress,
         pincode,
       },
@@ -404,13 +416,13 @@ function PropertyFormPage() {
       furnishing,
       roomType,
       amenities: amenities.split(',').map((a) => a.trim()).filter(Boolean),
-      description: description || 'Your property description preview will appear here.',
+      description: description || t('form.previewDefaultDesc'),
       availability,
       images: [
         ...savedImages.map((s) => s.url),
         ...pendingFiles.map((p) => p.previewUrl),
       ],
-      publicOwnerName: profile?.fullName || user?.displayName || 'Property Owner',
+      publicOwnerName: profile?.fullName || user?.displayName || t('common.ownerFallback'),
       showDirectPhone,
       publicOwnerPhone,
     },
@@ -422,7 +434,7 @@ function PropertyFormPage() {
       <div className="container property-form-page">
         <div className="properties-loading-state">
           <div className="spinner"></div>
-          <p>Loading property details...</p>
+          <p>{t('form.loadingListing')}</p>
         </div>
       </div>
     );
@@ -437,7 +449,7 @@ function PropertyFormPage() {
         </div>
         <div style={{ marginTop: '1rem' }}>
           <Link to="/dashboard" className="btn-secondary-link">
-            &larr; Back to Dashboard
+            <span aria-hidden="true">←</span> {t('form.backToDashboard')}
           </Link>
         </div>
       </div>
@@ -453,14 +465,14 @@ function PropertyFormPage() {
       <div className="form-page-header">
         <div>
           <h1 className="form-page-title">
-            {isEditMode ? 'Edit Property Listing' : 'Add New Property Listing'}
+            {isEditMode ? t('form.editTitle') : t('form.addTitle')}
           </h1>
           <p style={{ color: 'var(--text-secondary)', fontSize: '0.92rem' }}>
-            Owner ID is assigned automatically to your authenticated account.
+            {t('form.ownerAutoNote')}
           </p>
         </div>
         <Link to="/dashboard" className="btn-secondary-link">
-          &larr; Back to Dashboard
+          <span aria-hidden="true">←</span> {t('form.backToDashboard')}
         </Link>
       </div>
 
@@ -475,10 +487,10 @@ function PropertyFormPage() {
         <form className="property-form-card" onSubmit={handleSubmit} noValidate>
           {/* Section 1: Transaction & Category */}
           <div className="form-section-block">
-            <h2 className="form-section-title">1. Listing Type & Category</h2>
+            <h2 className="form-section-title">{t('form.section1Title')}</h2>
 
             <div className="form-control-group">
-              <label>Transaction Type</label>
+              <label>{t('form.transactionTypeLabel')}</label>
               <div className="tx-toggle-group">
                 <button
                   type="button"
@@ -486,7 +498,7 @@ function PropertyFormPage() {
                   className={`tx-toggle-btn ${transactionType === TRANSACTION_TYPES.RENT ? 'active' : ''}`}
                   onClick={() => handleTransactionTypeChange(TRANSACTION_TYPES.RENT)}
                 >
-                  For Rent
+                  {t('form.forRentBtn')}
                 </button>
                 <button
                   type="button"
@@ -495,12 +507,12 @@ function PropertyFormPage() {
                   className={`tx-toggle-btn ${transactionType === TRANSACTION_TYPES.SALE ? 'active' : ''}`}
                   onClick={() => handleTransactionTypeChange(TRANSACTION_TYPES.SALE)}
                 >
-                  For Sale (Sell)
+                  {t('form.forSaleBtn')}
                 </button>
               </div>
               {RENTAL_ONLY_CATEGORIES.includes(category) && (
                 <span className="field-hint">
-                  PG / Hostel listings are supported for rent only.
+                  {t('form.pgRentHint')}
                 </span>
               )}
               {fieldErrors.transactionType && (
@@ -510,7 +522,7 @@ function PropertyFormPage() {
 
             <div className="form-row-2">
               <div className="form-control-group">
-                <label htmlFor="prop-category">Property Category *</label>
+                <label htmlFor="prop-category">{t('form.categoryLabel')}</label>
                 <select
                   id="prop-category"
                   value={category}
@@ -518,31 +530,35 @@ function PropertyFormPage() {
                 >
                   {ALL_CATEGORIES.map((cat) => (
                     <option key={cat} value={cat}>
-                      {cat}
+                      {getCategoryLabel(cat, t)}
                     </option>
                   ))}
                 </select>
               </div>
 
               <div className="form-control-group">
-                <label htmlFor="prop-availability">Availability Status</label>
+                <label htmlFor="prop-availability">{t('form.availabilityLabel')}</label>
                 <select
                   id="prop-availability"
                   value={availability}
                   onChange={(e) => setAvailability(e.target.value)}
                 >
-                  <option value={AVAILABILITY_STATUS.AVAILABLE}>Available</option>
-                  <option value={AVAILABILITY_STATUS.UNAVAILABLE}>Unavailable</option>
+                  <option value={AVAILABILITY_STATUS.AVAILABLE}>
+                    {getAvailabilityLabel(AVAILABILITY_STATUS.AVAILABLE, t)}
+                  </option>
+                  <option value={AVAILABILITY_STATUS.UNAVAILABLE}>
+                    {getAvailabilityLabel(AVAILABILITY_STATUS.UNAVAILABLE, t)}
+                  </option>
                 </select>
               </div>
             </div>
 
             <div className="form-control-group">
-              <label htmlFor="prop-title">Listing Title *</label>
+              <label htmlFor="prop-title">{t('form.listingTitleLabel')}</label>
               <input
                 id="prop-title"
                 type="text"
-                placeholder="e.g. Spacious 2 BHK Flat in Vesu or Corner Shop in Adajan"
+                placeholder={t('form.listingTitlePlaceholder')}
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
               />
@@ -552,17 +568,23 @@ function PropertyFormPage() {
 
           {/* Section 2: Pricing */}
           <div className="form-section-block">
-            <h2 className="form-section-title">2. Pricing (INR)</h2>
+            <h2 className="form-section-title">{t('form.section2Title')}</h2>
             <div className="form-row-2">
               <div className="form-control-group">
                 <label htmlFor="prop-price">
-                  {transactionType === TRANSACTION_TYPES.SALE ? 'Asking Sale Price (₹) *' : 'Monthly Rent (₹) *'}
+                  {transactionType === TRANSACTION_TYPES.SALE
+                    ? t('form.askingPriceLabel')
+                    : t('form.monthlyRentLabel')}
                 </label>
                 <input
                   id="prop-price"
                   type="number"
                   min="1"
-                  placeholder={transactionType === TRANSACTION_TYPES.SALE ? 'e.g. 2500000' : 'e.g. 15000'}
+                  placeholder={
+                    transactionType === TRANSACTION_TYPES.SALE
+                      ? t('form.askingPricePlaceholder')
+                      : t('form.monthlyRentPlaceholder')
+                  }
                   value={price}
                   onChange={(e) => setPrice(e.target.value)}
                 />
@@ -571,12 +593,12 @@ function PropertyFormPage() {
 
               {transactionType === TRANSACTION_TYPES.RENT && (
                 <div className="form-control-group">
-                  <label htmlFor="prop-deposit">Security Deposit (₹) (Optional)</label>
+                  <label htmlFor="prop-deposit">{t('form.depositLabel')}</label>
                   <input
                     id="prop-deposit"
                     type="number"
                     min="0"
-                    placeholder="e.g. 30000"
+                    placeholder={t('form.depositPlaceholder')}
                     value={securityDeposit}
                     onChange={(e) => setSecurityDeposit(e.target.value)}
                   />
@@ -587,37 +609,37 @@ function PropertyFormPage() {
 
           {/* Section 3: Location */}
           <div className="form-section-block">
-            <h2 className="form-section-title">3. Location Details</h2>
+            <h2 className="form-section-title">{t('form.section3Title')}</h2>
             <div className="form-row-3">
               <div className="form-control-group">
-                <label htmlFor="prop-city">City *</label>
+                <label htmlFor="prop-city">{t('form.cityLabel')}</label>
                 <input
                   id="prop-city"
                   type="text"
-                  placeholder="e.g. Surat"
+                  placeholder={t('form.cityPlaceholder')}
                   value={city}
                   onChange={(e) => setCity(e.target.value)}
                 />
                 {fieldErrors.city && <span className="field-error-text">{fieldErrors.city}</span>}
               </div>
               <div className="form-control-group">
-                <label htmlFor="prop-locality">Locality / Area *</label>
+                <label htmlFor="prop-locality">{t('form.localityLabel')}</label>
                 <input
                   id="prop-locality"
                   type="text"
-                  placeholder="e.g. Vesu"
+                  placeholder={t('form.localityPlaceholder')}
                   value={locality}
                   onChange={(e) => setLocality(e.target.value)}
                 />
                 {fieldErrors.locality && <span className="field-error-text">{fieldErrors.locality}</span>}
               </div>
               <div className="form-control-group">
-                <label htmlFor="prop-pincode">Pincode</label>
+                <label htmlFor="prop-pincode">{t('form.pincodeLabel')}</label>
                 <input
                   id="prop-pincode"
                   type="text"
                   maxLength={6}
-                  placeholder="e.g. 395007"
+                  placeholder={t('form.pincodePlaceholder')}
                   value={pincode}
                   onChange={(e) => setPincode(e.target.value)}
                 />
@@ -626,11 +648,11 @@ function PropertyFormPage() {
             </div>
 
             <div className="form-control-group">
-              <label htmlFor="prop-address">Full Street Address / Landmark</label>
+              <label htmlFor="prop-address">{t('form.addressLabel')}</label>
               <input
                 id="prop-address"
                 type="text"
-                placeholder="Building name, road, near landmark"
+                placeholder={t('form.addressPlaceholder')}
                 value={fullAddress}
                 onChange={(e) => setFullAddress(e.target.value)}
               />
@@ -639,19 +661,21 @@ function PropertyFormPage() {
 
           {/* Section 4: Category-Specific Specifications */}
           <div className="form-section-block">
-            <h2 className="form-section-title">4. Property Specifications ({category})</h2>
+            <h2 className="form-section-title">
+              {t('form.section4Title', { category: getCategoryLabel(category, t) })}
+            </h2>
 
             <div className="form-row-3">
               {(isCommercial || isHome) && (
                 <div className="form-control-group">
                   <label htmlFor="prop-size">
-                    Area Size (sq.ft) {isCommercial ? '*' : ''}
+                    {t('form.areaSizeLabel')} {isCommercial ? '*' : ''}
                   </label>
                   <input
                     id="prop-size"
                     type="number"
                     min="1"
-                    placeholder="e.g. 850"
+                    placeholder={t('form.areaPlaceholder')}
                     value={sizeSqFt}
                     onChange={(e) => setSizeSqFt(e.target.value)}
                   />
@@ -662,12 +686,12 @@ function PropertyFormPage() {
               {isHome && (
                 <>
                   <div className="form-control-group">
-                    <label htmlFor="prop-bedrooms">Bedrooms (BHK) *</label>
+                    <label htmlFor="prop-bedrooms">{t('form.bedroomsLabel')}</label>
                     <input
                       id="prop-bedrooms"
                       type="number"
                       min="0"
-                      placeholder="e.g. 2"
+                      placeholder={t('form.bedroomsPlaceholder')}
                       value={bedrooms}
                       onChange={(e) => setBedrooms(e.target.value)}
                     />
@@ -675,12 +699,12 @@ function PropertyFormPage() {
                   </div>
 
                   <div className="form-control-group">
-                    <label htmlFor="prop-bathrooms">Bathrooms</label>
+                    <label htmlFor="prop-bathrooms">{t('form.bathroomsLabel')}</label>
                     <input
                       id="prop-bathrooms"
                       type="number"
                       min="0"
-                      placeholder="e.g. 2"
+                      placeholder={t('form.bathroomsPlaceholder')}
                       value={bathrooms}
                       onChange={(e) => setBathrooms(e.target.value)}
                     />
@@ -690,11 +714,11 @@ function PropertyFormPage() {
 
               {isRoomOrPg && (
                 <div className="form-control-group">
-                  <label htmlFor="prop-roomtype">Room / Sharing Type</label>
+                  <label htmlFor="prop-roomtype">{t('form.roomTypeLabel')}</label>
                   <input
                     id="prop-roomtype"
                     type="text"
-                    placeholder="e.g. Private Room, Twin Sharing PG"
+                    placeholder={t('form.roomTypePlaceholder')}
                     value={roomType}
                     onChange={(e) => setRoomType(e.target.value)}
                   />
@@ -702,25 +726,25 @@ function PropertyFormPage() {
               )}
 
               <div className="form-control-group">
-                <label htmlFor="prop-furnishing">Furnishing</label>
+                <label htmlFor="prop-furnishing">{t('form.furnishingLabel')}</label>
                 <select
                   id="prop-furnishing"
                   value={furnishing}
                   onChange={(e) => setFurnishing(e.target.value)}
                 >
                   {FURNISHING_OPTIONS.map((opt) => (
-                    <option key={opt} value={opt}>{opt}</option>
+                    <option key={opt} value={opt}>{getFurnishingLabel(opt, t)}</option>
                   ))}
                 </select>
               </div>
 
               {(isCommercial || category === CATEGORIES.FLAT_APARTMENT) && (
                 <div className="form-control-group">
-                  <label htmlFor="prop-floor">Floor</label>
+                  <label htmlFor="prop-floor">{t('form.floorLabel')}</label>
                   <input
                     id="prop-floor"
                     type="text"
-                    placeholder="e.g. Ground Floor, 3rd Floor"
+                    placeholder={t('form.floorPlaceholder')}
                     value={floor}
                     onChange={(e) => setFloor(e.target.value)}
                   />
@@ -729,11 +753,11 @@ function PropertyFormPage() {
 
               {(isCommercial || isHome) && (
                 <div className="form-control-group">
-                  <label htmlFor="prop-parking">Parking</label>
+                  <label htmlFor="prop-parking">{t('form.parkingLabel')}</label>
                   <input
                     id="prop-parking"
                     type="text"
-                    placeholder="e.g. Covered 2W & 4W"
+                    placeholder={t('form.parkingPlaceholder')}
                     value={parking}
                     onChange={(e) => setParking(e.target.value)}
                   />
@@ -743,11 +767,11 @@ function PropertyFormPage() {
 
             {isCommercial && (
               <div className="form-control-group">
-                <label htmlFor="prop-suitable">Suitable Businesses</label>
+                <label htmlFor="prop-suitable">{t('form.suitableBusinessesLabel')}</label>
                 <input
                   id="prop-suitable"
                   type="text"
-                  placeholder="e.g. Pharmacy, Office, Retail Boutique, Cafe"
+                  placeholder={t('form.suitablePlaceholder')}
                   value={suitableFor}
                   onChange={(e) => setSuitableFor(e.target.value)}
                 />
@@ -756,11 +780,11 @@ function PropertyFormPage() {
 
             {isRoomOrPg && (
               <div className="form-control-group">
-                <label htmlFor="prop-available-for">Preferred Occupants</label>
+                <label htmlFor="prop-available-for">{t('form.preferredOccupantsLabel')}</label>
                 <input
                   id="prop-available-for"
                   type="text"
-                  placeholder="e.g. Students & Working Professionals"
+                  placeholder={t('form.preferredOccupantsPlaceholder')}
                   value={availableFor}
                   onChange={(e) => setAvailableFor(e.target.value)}
                 />
@@ -768,22 +792,22 @@ function PropertyFormPage() {
             )}
 
             <div className="form-control-group">
-              <label htmlFor="prop-amenities">Amenities (comma-separated)</label>
+              <label htmlFor="prop-amenities">{t('form.amenitiesLabel')}</label>
               <input
                 id="prop-amenities"
                 type="text"
-                placeholder="e.g. WiFi, Power Backup, Lift, CCTV, RO Water"
+                placeholder={t('form.amenitiesPlaceholder')}
                 value={amenities}
                 onChange={(e) => setAmenities(e.target.value)}
               />
             </div>
 
             <div className="form-control-group">
-              <label htmlFor="prop-description">Property Description *</label>
+              <label htmlFor="prop-description">{t('form.descriptionLabel')}</label>
               <textarea
                 id="prop-description"
                 rows={4}
-                placeholder="Describe highlights, nearby landmarks, rules, and condition..."
+                placeholder={t('form.descriptionPlaceholder')}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
               />
@@ -795,14 +819,14 @@ function PropertyFormPage() {
 
           {/* Section 5: Firebase Storage Photos */}
           <div className="form-section-block">
-            <h2 className="form-section-title">5. Property Photos</h2>
+            <h2 className="form-section-title">{t('form.section5Title')}</h2>
 
             <div className="image-upload-box">
               <p style={{ fontSize: '0.88rem', color: 'var(--text-secondary)' }}>
-                Upload JPEG, PNG, or WebP photos (max 5 MB each, up to {MAX_IMAGES_PER_PROPERTY} images).
+                {t('form.uploadPhotosHint', { max: MAX_IMAGES_PER_PROPERTY })}
               </p>
               <label htmlFor="property-photo-input" className="upload-select-label">
-                Select Photos to Upload
+                {t('form.selectPhotosBtn')}
               </label>
               <input
                 id="property-photo-input"
@@ -814,7 +838,7 @@ function PropertyFormPage() {
               />
               {!storageStatus.isConfigured && (
                 <span className="field-hint">
-                  Storage bucket is not configured in .env.local.
+                  {t('form.storageNotConfiguredHint')}
                 </span>
               )}
             </div>
@@ -822,7 +846,11 @@ function PropertyFormPage() {
             {uploadProgress && (
               <div>
                 <p className="field-hint" style={{ marginBottom: '0.35rem' }}>
-                  Uploading image {uploadProgress.current} of {uploadProgress.total} ({uploadProgress.percent}%)...
+                  {t('form.uploadingProgress', {
+                    current: uploadProgress.current,
+                    total: uploadProgress.total,
+                    percent: uploadProgress.percent,
+                  })}
                 </p>
                 <div className="upload-progress-bar">
                   <div
@@ -839,13 +867,13 @@ function PropertyFormPage() {
               <div className="image-preview-grid">
                 {savedImages.map((img, idx) => (
                   <div className="image-preview-tile" key={`saved-${idx}`}>
-                    <img src={img.url} alt={`Saved ${idx + 1}`} />
-                    <span className="img-tag-badge">Saved</span>
+                    <img src={img.url} alt={`${t('form.savedTag')} ${idx + 1}`} />
+                    <span className="img-tag-badge">{t('form.savedTag')}</span>
                     <button
                       type="button"
                       className="remove-img-btn"
                       onClick={() => handleRemoveSavedImage(idx)}
-                      aria-label="Remove image"
+                      aria-label={t('form.removeImageAria')}
                     >
                       &times;
                     </button>
@@ -854,12 +882,12 @@ function PropertyFormPage() {
                 {pendingFiles.map((pf) => (
                   <div className="image-preview-tile" key={pf.id}>
                     <img src={pf.previewUrl} alt={pf.file.name} />
-                    <span className="img-tag-badge">Ready</span>
+                    <span className="img-tag-badge">{t('form.readyTag')}</span>
                     <button
                       type="button"
                       className="remove-img-btn"
                       onClick={() => handleRemovePendingFile(pf.id)}
-                      aria-label="Remove pending image"
+                      aria-label={t('form.removePendingImageAria')}
                     >
                       &times;
                     </button>
@@ -870,12 +898,13 @@ function PropertyFormPage() {
 
             {/* Optional HTTPS URL input if Storage isn't provisioned yet */}
             <div className="form-control-group">
-              <label htmlFor="manual-image-url">Or Attach External Image URL (Optional)</label>
+              <label htmlFor="manual-image-url">{t('form.externalUrlLabel')}</label>
               <div style={{ display: 'flex', gap: '0.5rem' }}>
                 <input
                   id="manual-image-url"
                   type="url"
-                  placeholder="https://images.unsplash.com/..."
+                  dir="ltr"
+                  placeholder={t('form.externalUrlPlaceholder')}
                   value={manualImageUrl}
                   onChange={(e) => setManualImageUrl(e.target.value)}
                 />
@@ -884,7 +913,7 @@ function PropertyFormPage() {
                   className="card-action-btn"
                   onClick={handleAddManualUrl}
                 >
-                  Add URL
+                  {t('form.addUrlBtn')}
                 </button>
               </div>
             </div>
@@ -892,7 +921,7 @@ function PropertyFormPage() {
 
           {/* Section 6: Owner Privacy Preference */}
           <div className="form-section-block">
-            <h2 className="form-section-title">6. Contact Privacy</h2>
+            <h2 className="form-section-title">{t('form.section6Title')}</h2>
             <label className="checkbox-row">
               <input
                 type="checkbox"
@@ -901,21 +930,22 @@ function PropertyFormPage() {
                 id="prop-show-phone"
               />
               <span>
-                <strong>Display my phone number publicly on this listing (Opt-in)</strong>
+                <strong>{t('form.showPhoneHeading')}</strong>
                 <br />
                 <span className="field-hint">
-                  When unchecked, interested renters/buyers must submit an authenticated visit request instead of seeing your personal phone number.
+                  {t('form.showPhoneHint')}
                 </span>
               </span>
             </label>
 
             {showDirectPhone && (
               <div className="form-control-group">
-                <label htmlFor="prop-public-phone">Public Contact Number *</label>
+                <label htmlFor="prop-public-phone">{t('form.publicPhoneLabel')}</label>
                 <input
                   id="prop-public-phone"
                   type="tel"
-                  placeholder="+91 98765 43210"
+                  dir="ltr"
+                  placeholder={t('form.publicPhonePlaceholder')}
                   value={publicOwnerPhone}
                   onChange={(e) => setPublicOwnerPhoneInput(e.target.value)}
                 />
@@ -935,21 +965,21 @@ function PropertyFormPage() {
             >
               {submitting
                 ? uploadProgress
-                  ? 'Uploading Photos...'
-                  : 'Saving Listing...'
+                  ? t('form.uploadingPhotosBtn')
+                  : t('form.savingListingBtn')
                 : isEditMode
-                  ? 'Save Changes'
-                  : 'Publish Property'}
+                  ? t('form.saveChangesBtn')
+                  : t('form.publishPropertyBtn')}
             </button>
             <Link to="/dashboard" className="btn-secondary-link">
-              Cancel
+              {t('common.cancel')}
             </Link>
           </div>
         </form>
 
         {/* Live Card Preview */}
         <aside className="preview-sticky-column">
-          <span className="preview-panel-heading">Live Marketplace Card Preview</span>
+          <span className="preview-panel-heading">{t('form.livePreviewHeading')}</span>
           {previewProperty && <PropertyCard property={previewProperty} />}
         </aside>
       </div>

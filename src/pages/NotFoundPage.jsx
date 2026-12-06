@@ -1,7 +1,9 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
+import { useLanguage } from '../context/LanguageContext';
 
 function NotFoundPage() {
+  const { t } = useLanguage();
   return (
     <div
       className="container"
@@ -39,13 +41,13 @@ function NotFoundPage() {
             borderRadius: '9999px',
           }}
         >
-          404 • Page Not Found
+          {t('notFound.badge')}
         </span>
         <h1 style={{ fontSize: '1.75rem', fontWeight: 800, color: 'var(--secondary-color)' }}>
-          We couldn&apos;t find that page
+          {t('notFound.title')}
         </h1>
         <p style={{ color: 'var(--text-secondary)', fontSize: '0.95rem', lineHeight: 1.55 }}>
-          The link you followed may be broken or the page may have moved. You can return home or browse verified property listings.
+          {t('notFound.desc')}
         </p>
         <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', marginTop: '0.5rem' }}>
           <Link
@@ -60,7 +62,7 @@ function NotFoundPage() {
               fontSize: '0.92rem',
             }}
           >
-            Return to Home
+            {t('notFound.returnHome')}
           </Link>
           <Link
             to="/properties"
@@ -75,7 +77,7 @@ function NotFoundPage() {
               fontSize: '0.92rem',
             }}
           >
-            Browse Properties
+            {t('notFound.browseProperties')}
           </Link>
         </div>
       </div>

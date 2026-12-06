@@ -1,11 +1,19 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
+import {
+  formatLocalizedListingPrice,
+  getAvailabilityLabel,
+  getCategoryLabel,
+  getTransactionLabel,
+  getVisitSlotLabel,
+  getVisitStatusLabel,
+} from '../utils/languageUtils';
 import {
   AVAILABILITY_STATUS,
   VISIT_STATUS,
   TRANSACTION_TYPES,
-  formatListingPrice,
 } from '../constants/propertyConstants';
 import {
   getOwnerProperties,
@@ -21,6 +29,11 @@ import './DashboardPage.css';
 
 function DashboardPage() {
   const { user, profile } = useAuth();
+  const { t } = useLanguage();
+  const tRef = useRef(t);
+  useEffect(() => {
+    tRef.current = t;
+  }, [t]);
   const [activeTab, setActiveTab] = useState('listings');
   const [listings, setListings] = useState([]);
   const [visitRequests, setVisitRequests] = useState([]);
@@ -50,7 +63,7 @@ function DashboardPage() {
         }
       } catch (err) {
         if (isMounted) {
-          setErrorMsg(err.message || 'Unable to load dashboard data from Firestore.');
+          setErrorMsg(err.message || tRef.current('dashboard.errLoad'));
         }
       } finally {
         if (isMounted) {
@@ -82,7 +95,7 @@ function DashboardPage() {
         )
       );
     } catch (err) {
-      setErrorMsg(err.message || 'Failed to update listing availability.');
+      setErrorMsg(err.message || t('dashboard.errAvailability'));
     } finally {
       setActionBusyId('');
     }
@@ -107,7 +120,7 @@ function DashboardPage() {
       setListings((prev) => prev.filter((item) => item.id !== target.id));
       setConfirmDeleteItem(null);
     } catch (err) {
-      setErrorMsg(err.message || 'Failed to delete property listing.');
+      setErrorMsg(err.message || t('dashboard.errDelete'));
     } finally {
       setActionBusyId('');
     }
@@ -128,7 +141,7 @@ function DashboardPage() {
         prev.map((req) => (req.id === requestId ? { ...req, status: nextStatus } : req))
       );
     } catch (err) {
-      setErrorMsg(err.message || 'Failed to update visit request status.');
+      setErrorMsg(err.message || t('dashboard.errVisitUpdate'));
     } finally {
       setActionBusyId('');
     }
@@ -143,21 +156,23 @@ function DashboardPage() {
     <div className="container dashboard-page">
       <div className="dashboard-header">
         <div>
-          <h1 className="dashboard-title">Owner & Activity Dashboard</h1>
+          <h1 className="dashboard-title">{t('dashboard.title')}</h1>
           <p className="dashboard-subtitle">
-            Welcome back, <strong>{profile?.fullName || user?.displayName || user?.email}</strong>. Manage your properties and incoming visit requests.
+            {t('dashboard.welcomePrefix')}{' '}
+            <strong>{profile?.fullName || user?.displayName || user?.email}</strong>
+            {t('dashboard.welcomeSuffix')}
           </p>
         </div>
 
         <div className="dashboard-header-actions">
           <Link to="/favorites" className="btn-secondary-link">
-            Saved Properties
+            {t('dashboard.savedPropertiesLink')}
           </Link>
           <Link to="/my-visits" className="btn-secondary-link">
-            My Visit Requests
+            {t('dashboard.myVisitsLink')}
           </Link>
           <Link to="/dashboard/add" className="btn-primary-add" id="dashboard-add-property-btn">
-            + Add Property
+            {t('dashboard.addPropertyBtn')}
           </Link>
         </div>
       </div>
@@ -165,19 +180,19 @@ function DashboardPage() {
       {/* Overview Stats */}
       <div className="dashboard-stats-grid">
         <div className="stat-card">
-          <span className="stat-label">Total Listings</span>
+          <span className="stat-label">{t('dashboard.statTotalListings')}</span>
           <strong className="stat-value" id="stat-total-listings">{totalCount}</strong>
         </div>
         <div className="stat-card">
-          <span className="stat-label">Available</span>
+          <span className="stat-label">{t('dashboard.statAvailable')}</span>
           <strong className="stat-value available" id="stat-available-listings">{availableCount}</strong>
         </div>
         <div className="stat-card">
-          <span className="stat-label">Unavailable</span>
+          <span className="stat-label">{t('dashboard.statUnavailable')}</span>
           <strong className="stat-value unavailable" id="stat-unavailable-listings">{unavailableCount}</strong>
         </div>
         <div className="stat-card">
-          <span className="stat-label">Pending Visits</span>
+          <span className="stat-label">{t('dashboard.statPendingVisits')}</span>
           <strong className="stat-value pending" id="stat-pending-visits">{pendingVisitsCount}</strong>
         </div>
       </div>
@@ -199,7 +214,7 @@ function DashboardPage() {
           onClick={() => setActiveTab('listings')}
           id="tab-my-properties"
         >
-          My Properties ({totalCount})
+          {t('dashboard.tabMyProperties', { count: totalCount })}
         </button>
         <button
           type="button"
@@ -209,19 +224,19 @@ function DashboardPage() {
           onClick={() => setActiveTab('visits')}
           id="tab-incoming-visits"
         >
-          Incoming Visit Requests ({visitRequests.length})
+          {t('dashboard.tabIncomingVisits', { count: visitRequests.length })}
         </button>
       </div>
 
       {loading ? (
         <div className="properties-loading-state">
           <div className="spinner"></div>
-          <p>Loading your dashboard...</p>
+          <p>{t('dashboard.loadingDashboard')}</p>
         </div>
       ) : activeTab === 'listings' ? (
         <>
           <div className="legacy-info-banner">
-            ℹ️ Only listings created under your account are shown here. Original public showcase listings remain preserved read-only on the marketplace.
+            {t('dashboard.legacyBanner')}
           </div>
 
           {listings.length > 0 ? (
@@ -244,34 +259,34 @@ function DashboardPage() {
                       <div className="owner-card-info">
                         <div className="owner-card-badges">
                           <span className={`status-pill ${isAvail ? 'status-available' : 'status-unavailable'}`}>
-                            {isAvail ? 'Available' : 'Unavailable'}
+                            {getAvailabilityLabel(item.availability, t)}
                           </span>
                           <span className="status-pill status-pending">
-                            {item.transactionType === TRANSACTION_TYPES.SALE ? 'For Sale' : 'For Rent'}
+                            {getTransactionLabel(item.transactionType || TRANSACTION_TYPES.RENT, t)}
                           </span>
                         </div>
                         <h2 className="owner-card-title" title={item.title}>
                           {item.title}
                         </h2>
                         <p className="owner-card-meta">
-                          {item.category} • {item.location}
+                          {getCategoryLabel(item.category, t)} • {item.location}
                         </p>
-                        <p className="owner-card-price">
-                          {formatListingPrice(item.price, item.transactionType, item.rentPeriod)}
+                        <p className="owner-card-price" dir="ltr">
+                          {formatLocalizedListingPrice(item.price, item.transactionType, item.rentPeriod, t)}
                         </p>
                       </div>
                     </div>
 
                     <div className="owner-card-actions">
                       <Link to={`/property/${item.id}`} className="card-action-btn">
-                        View
+                        {t('common.view')}
                       </Link>
                       <Link
                         to={`/dashboard/edit/${item.id}`}
                         className="card-action-btn edit-btn"
                         id={`edit-prop-${item.id}`}
                       >
-                        Edit
+                        {t('common.edit')}
                       </Link>
                       <button
                         type="button"
@@ -280,7 +295,7 @@ function DashboardPage() {
                         onClick={() => handleToggleAvailability(item)}
                         id={`toggle-avail-${item.id}`}
                       >
-                        {isAvail ? 'Mark Unavailable' : 'Mark Available'}
+                        {isAvail ? t('dashboard.markUnavailable') : t('dashboard.markAvailable')}
                       </button>
                       <button
                         type="button"
@@ -289,7 +304,7 @@ function DashboardPage() {
                         onClick={() => setConfirmDeleteItem(item)}
                         id={`delete-prop-${item.id}`}
                       >
-                        Delete
+                        {t('common.delete')}
                       </button>
                     </div>
                   </article>
@@ -298,12 +313,12 @@ function DashboardPage() {
             </div>
           ) : (
             <div className="dashboard-empty">
-              <h3>You haven't published any properties yet</h3>
+              <h3>{t('dashboard.emptyListingsTitle')}</h3>
               <p style={{ color: 'var(--text-secondary)', maxWidth: 420 }}>
-                List a commercial shop, room, PG/hostel, flat, or independent house for rent or sale in minutes.
+                {t('dashboard.emptyListingsDesc')}
               </p>
               <Link to="/dashboard/add" className="btn-primary-add">
-                + Publish Your First Property
+                {t('dashboard.publishFirstBtn')}
               </Link>
             </div>
           )}
@@ -315,13 +330,16 @@ function DashboardPage() {
               <div className="visit-req-main">
                 <div className="visit-req-header">
                   <h3 className="visit-req-title">{req.propertyTitle}</h3>
-                  <span className={`status-pill status-${req.status}`}>{req.status}</span>
+                  <span className={`status-pill status-${req.status}`}>
+                    {getVisitStatusLabel(req.status, t)}
+                  </span>
                 </div>
                 <p className="visit-req-details">
-                  <strong>Visitor:</strong> {req.requesterName} • 📞 {req.requesterPhone}
+                  <strong>{t('dashboard.visitorLabel')}</strong> {req.requesterName} • <span dir="ltr">📞 {req.requesterPhone}</span>
                 </p>
                 <p className="visit-req-details">
-                  <strong>Preferred Schedule:</strong> 📅 {req.visitDate} ({req.visitTime})
+                  <strong>{t('dashboard.preferredScheduleLabel')}</strong>{' '}
+                  <span dir="ltr">📅 {req.visitDate} ({getVisitSlotLabel(req.visitTime, t)})</span>
                 </p>
                 {req.message && (
                   <p className="visit-req-message">"{req.message}"</p>
@@ -337,7 +355,7 @@ function DashboardPage() {
                       disabled={actionBusyId === req.id}
                       onClick={() => handleVisitStatusUpdate(req.id, VISIT_STATUS.ACCEPTED)}
                     >
-                      Accept
+                      {t('dashboard.acceptBtn')}
                     </button>
                     <button
                       type="button"
@@ -345,7 +363,7 @@ function DashboardPage() {
                       disabled={actionBusyId === req.id}
                       onClick={() => handleVisitStatusUpdate(req.id, VISIT_STATUS.DECLINED)}
                     >
-                      Decline
+                      {t('dashboard.declineBtn')}
                     </button>
                   </>
                 )}
@@ -356,11 +374,11 @@ function DashboardPage() {
                     disabled={actionBusyId === req.id}
                     onClick={() => handleVisitStatusUpdate(req.id, VISIT_STATUS.COMPLETED)}
                   >
-                    Mark Completed
+                    {t('dashboard.markCompletedBtn')}
                   </button>
                 )}
                 <Link to={`/property/${req.propertyId}`} className="card-action-btn">
-                  Open Listing
+                  {t('dashboard.openListingLink')}
                 </Link>
               </div>
             </article>
@@ -368,9 +386,9 @@ function DashboardPage() {
         </div>
       ) : (
         <div className="dashboard-empty">
-          <h3>No Incoming Visit Requests</h3>
+          <h3>{t('dashboard.emptyVisitsTitle')}</h3>
           <p style={{ color: 'var(--text-secondary)' }}>
-            When renters or buyers request to visit your listings, they will appear here for confirmation.
+            {t('dashboard.emptyVisitsDesc')}
           </p>
         </div>
       )}
@@ -385,9 +403,10 @@ function DashboardPage() {
             aria-modal="true"
             aria-labelledby="delete-confirm-title"
           >
-            <h3 id="delete-confirm-title">Delete Property Listing?</h3>
+            <h3 id="delete-confirm-title">{t('dashboard.deleteModalTitle')}</h3>
             <p style={{ color: 'var(--text-secondary)', fontSize: '0.92rem' }}>
-              Are you sure you want to permanently delete <strong>{confirmDeleteItem.title}</strong>? This action cannot be undone.
+              {t('dashboard.deleteModalPromptPrefix')} <strong>{confirmDeleteItem.title}</strong>
+              {t('dashboard.deleteModalPromptSuffix')}
             </p>
             <div className="confirm-modal-actions">
               <button
@@ -395,7 +414,7 @@ function DashboardPage() {
                 className="card-action-btn"
                 onClick={() => setConfirmDeleteItem(null)}
               >
-                Cancel
+                {t('common.cancel')}
               </button>
               <button
                 type="button"
@@ -404,7 +423,9 @@ function DashboardPage() {
                 disabled={actionBusyId === confirmDeleteItem.id}
                 onClick={handleConfirmDelete}
               >
-                {actionBusyId === confirmDeleteItem.id ? 'Deleting...' : 'Confirm Delete'}
+                {actionBusyId === confirmDeleteItem.id
+                  ? t('common.deleting')
+                  : t('dashboard.confirmDeleteBtn')}
               </button>
             </div>
           </div>

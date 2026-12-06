@@ -1,9 +1,12 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { ALL_CATEGORIES } from '../constants/propertyConstants';
+import { useLanguage } from '../context/LanguageContext';
+import { getCategoryLabel } from '../utils/languageUtils';
 import './Footer.css';
 
 function Footer() {
+  const { t } = useLanguage();
   return (
     <footer className="footer">
       <div className="container footer-content">
@@ -16,30 +19,30 @@ function Footer() {
                   <polyline points="9 22 9 12 15 12 15 22" />
                 </svg>
               </div>
-              <span className="brand-name">Rent<span className="brand-accent">Connect</span></span>
+              <span className="brand-name" dir="ltr">Rent<span className="brand-accent">Connect</span></span>
             </div>
             <p className="footer-description">
-              A direct property marketplace connecting owners, renters, and buyers for shops, rooms, PGs, flats, and independent houses.
+              {t('footer.tagline')}
             </p>
           </div>
 
           <div className="footer-links-group">
-            <span className="links-header">Marketplace</span>
+            <span className="links-header">{t('footer.marketplaceHeader')}</span>
             <ul className="links-list">
-              <li><Link to="/">Home</Link></li>
-              <li><Link to="/properties?type=rent">Rent Property</Link></li>
-              <li><Link to="/properties?type=sale">Buy Property</Link></li>
-              <li><Link to="/dashboard">Owner Dashboard</Link></li>
+              <li><Link to="/">{t('footer.home')}</Link></li>
+              <li><Link to="/properties?type=rent">{t('footer.rentProperty')}</Link></li>
+              <li><Link to="/properties?type=sale">{t('footer.buyProperty')}</Link></li>
+              <li><Link to="/dashboard">{t('footer.ownerDashboard')}</Link></li>
             </ul>
           </div>
 
           <div className="footer-links-group">
-            <span className="links-header">Categories</span>
+            <span className="links-header">{t('footer.categoriesHeader')}</span>
             <ul className="links-list">
               {ALL_CATEGORIES.map((category) => (
                 <li key={category}>
                   <Link to={`/properties?category=${encodeURIComponent(category)}`}>
-                    {category}
+                    {getCategoryLabel(category, t)}
                   </Link>
                 </li>
               ))}
@@ -48,7 +51,7 @@ function Footer() {
         </div>
 
         <div className="footer-bottom">
-          <p>&copy; {new Date().getFullYear()} RentConnect. All rights reserved.</p>
+          <p>{t('footer.copyright', { year: new Date().getFullYear() })}</p>
         </div>
       </div>
     </footer>

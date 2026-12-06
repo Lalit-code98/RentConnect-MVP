@@ -2,6 +2,7 @@ import React, { Suspense, lazy } from 'react';
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
+import { LanguageProvider, useLanguage } from './context/LanguageContext';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import ProtectedRoute from './components/ProtectedRoute';
@@ -22,6 +23,7 @@ const MyVisitsPage = lazy(() => import('./pages/MyVisitsPage'));
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
 
 function RouteLoader() {
+  const { t } = useLanguage();
   return (
     <div className="container" style={{ padding: '4rem 1.25rem', textAlign: 'center' }}>
       <div
@@ -35,7 +37,7 @@ function RouteLoader() {
           animation: 'spin 0.8s linear infinite',
         }}
       />
-      <p style={{ color: 'var(--text-secondary)', fontWeight: 500 }}>Loading page...</p>
+      <p style={{ color: 'var(--text-secondary)', fontWeight: 500 }}>{t('common.loadingPage')}</p>
     </div>
   );
 }
@@ -43,8 +45,9 @@ function RouteLoader() {
 function App() {
   return (
     <ThemeProvider>
-      <AuthProvider>
-        <Router>
+      <LanguageProvider>
+        <AuthProvider>
+          <Router>
           <div className="app-layout">
             <Navbar />
             <main className="main-content">
@@ -111,7 +114,8 @@ function App() {
             <Footer />
           </div>
         </Router>
-      </AuthProvider>
+        </AuthProvider>
+      </LanguageProvider>
     </ThemeProvider>
   );
 }

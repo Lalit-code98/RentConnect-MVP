@@ -1,9 +1,11 @@
 import React from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
 
 function ProtectedRoute({ children }) {
   const { isAuthenticated, authLoading } = useAuth();
+  const { t } = useLanguage();
   const location = useLocation();
 
   if (authLoading) {
@@ -21,7 +23,7 @@ function ProtectedRoute({ children }) {
           }}
         />
         <p style={{ color: 'var(--text-secondary)', fontWeight: 500 }}>
-          Verifying your session...
+          {t('protectedRoute.verifying')}
         </p>
       </div>
     );

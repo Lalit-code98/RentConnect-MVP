@@ -1,7 +1,13 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { VISIT_STATUS, formatListingPrice } from '../constants/propertyConstants';
+import { useLanguage } from '../context/LanguageContext';
+import {
+  formatLocalizedListingPrice,
+  getVisitSlotLabel,
+  getVisitStatusLabel,
+} from '../utils/languageUtils';
+import { VISIT_STATUS } from '../constants/propertyConstants';
 import {
   getRequesterVisitRequests,
   updateVisitRequestStatus,
@@ -10,6 +16,11 @@ import './DashboardPage.css';
 
 function MyVisitsPage() {
   const { user } = useAuth();
+  const { t } = useLanguage();
+  const tRef = useRef(t);
+  useEffect(() => {
+    tRef.current = t;
+  }, [t]);
   const [visits, setVisits] = useState([]);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
@@ -31,7 +42,7 @@ function MyVisitsPage() {
         }
       } catch (err) {
         if (isMounted) {
-          setErrorMsg(err.message || 'Unable to load your visit requests.');
+          setErrorMsg(err.message || tRef.current('visits.errLoad'));
         }
       } finally {
         if (isMounted) {
@@ -62,7 +73,7 @@ function MyVisitsPage() {
         )
       );
     } catch (err) {
-      setErrorMsg(err.message || 'Could not cancel visit request.');
+      setErrorMsg(err.message || t('visits.errCancel'));
     } finally {
       setBusyId('');
     }
@@ -72,14 +83,14 @@ function MyVisitsPage() {
     <div className="container dashboard-page">
       <div className="dashboard-header">
         <div>
-          <h1 className="dashboard-title">My Visit Requests</h1>
+          <h1 className="dashboard-title">{t('visits.title')}</h1>
           <p className="dashboard-subtitle">
-            Track the status of your property inspection requests ({visits.length}).
+            {t('visits.subtitle', { count: visits.length })}
           </p>
         </div>
 
         <Link to="/properties" className="btn-secondary-link">
-          Browse Properties &rarr;
+          {t('visits.browseLink')} <span className="rtl-flip-icon" aria-hidden="true">→</span>
         </Link>
       </div>
 
@@ -93,7 +104,7 @@ function MyVisitsPage() {
       {loading ? (
         <div className="properties-loading-state">
           <div className="spinner"></div>
-          <p>Loading your visit requests...</p>
+          <p>{t('visits.loading')}</p>
         </div>
       ) : visits.length > 0 ? (
         <div className="visits-list">
@@ -102,21 +113,29 @@ function MyVisitsPage() {
               <div className="visit-req-main">
                 <div className="visit-req-header">
                   <h2 className="visit-req-title">{req.propertyTitle}</h2>
-                  <span className={`status-pill status-${req.status}`}>{req.status}</span>
+                  <span className={`status-pill status-${req.status}`}>
+                    {getVisitStatusLabel(req.status, t)}
+                  </span>
                 </div>
                 <p className="visit-req-details">
                   📍 {req.propertyLocation} •{' '}
-                  <strong>
-                    {formatListingPrice(req.propertyPrice || 0, req.transactionType || 'rent')}
+                  <strong dir="ltr">
+                    {formatLocalizedListingPrice(
+                      req.propertyPrice || 0,
+                      req.transactionType || 'rent',
+                      'month',
+                      t
+                    )}
                   </strong>
                 </p>
                 <p className="visit-req-details">
-                  <strong>Scheduled:</strong> 📅 {req.visitDate} ({req.visitTime}) •{' '}
-                  <strong>Owner:</strong> {req.ownerName}
+                  <strong>{t('visits.scheduledLabel')}</strong>{' '}
+                  <span dir="ltr">📅 {req.visitDate} ({getVisitSlotLabel(req.visitTime, t)})</span> •{' '}
+                  <strong>{t('visits.ownerLabel')}</strong> {req.ownerName}
                 </p>
                 {req.isLegacyProperty && (
                   <p className="field-hint">
-                    Note: This is a legacy showcase listing without an active owner dashboard account. Use direct Call Owner on the listing page for immediate confirmation.
+                    {t('visits.legacyNote')}
                   </p>
                 )}
                 {req.message && <p className="visit-req-message">"{req.message}"</p>}
@@ -130,11 +149,11 @@ function MyVisitsPage() {
                     disabled={busyId === req.id}
                     onClick={() => handleCancelRequest(req.id)}
                   >
-                    {busyId === req.id ? 'Cancelling...' : 'Cancel Request'}
+                    {busyId === req.id ? t('visits.cancellingBtn') : t('visits.cancelRequestBtn')}
                   </button>
                 )}
                 <Link to={`/property/${req.propertyId}`} className="card-action-btn">
-                  View Property
+                  {t('visits.viewPropertyLink')}
                 </Link>
               </div>
             </article>
@@ -142,12 +161,12 @@ function MyVisitsPage() {
         </div>
       ) : (
         <div className="dashboard-empty">
-          <h3>No Visit Requests Submitted Yet</h3>
+          <h3>{t('visits.emptyTitle')}</h3>
           <p style={{ color: 'var(--text-secondary)', maxWidth: 420 }}>
-            Open any property listing and click "Book a Visit" to schedule an inspection with the owner.
+            {t('visits.emptyDesc')}
           </p>
           <Link to="/properties" className="btn-primary-add">
-            Find Properties
+            {t('visits.findPropertiesBtn')}
           </Link>
         </div>
       )}

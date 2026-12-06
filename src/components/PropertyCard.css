@@ -42,8 +42,8 @@
 .card-top-badges {
   position: absolute;
   top: 12px;
-  left: 12px;
-  right: 52px;
+  inset-inline-start: 12px;
+  inset-inline-end: 52px;
   display: flex;
   flex-wrap: wrap;
   gap: 0.4rem;
@@ -81,7 +81,7 @@
 .favorite-heart-btn {
   position: absolute;
   top: 10px;
-  right: 10px;
+  inset-inline-end: 10px;
   width: 34px;
   height: 34px;
   border-radius: 50%;
@@ -109,7 +109,7 @@
 .availability-overlay-badge {
   position: absolute;
   bottom: 12px;
-  left: 12px;
+  inset-inline-start: 12px;
   background-color: rgba(220, 38, 38, 0.92);
   color: #ffffff;
   font-size: 0.72rem;
@@ -139,7 +139,7 @@
 .rent-badge {
   position: absolute;
   bottom: 12px;
-  right: 12px;
+  inset-inline-end: 12px;
   background-color: var(--dark-scrim);
   color: #ffffff;
   padding: 0.35rem 0.8rem;
@@ -154,7 +154,7 @@
   font-size: 0.75rem;
   font-weight: 400;
   opacity: 0.85;
-  margin-left: 2px;
+  margin-inline-start: 2px;
 }
 
 /* Card Content Container */
@@ -299,7 +299,7 @@
 }
 
 .owner-call-link {
-  margin-left: auto;
+  margin-inline-start: auto;
   color: var(--primary-text);
   font-weight: 600;
   text-decoration: none;
@@ -314,7 +314,7 @@
 }
 
 .owner-private-badge {
-  margin-left: auto;
+  margin-inline-start: auto;
   font-size: 0.74rem;
   font-weight: 600;
   color: var(--text-secondary);
